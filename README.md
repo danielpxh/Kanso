@@ -13,7 +13,7 @@
 ![Socket.IO](https://img.shields.io/badge/Socket.IO-live-ededef?logo=socketdotio&logoColor=white&labelColor=0a0a0b)
 ![License](https://img.shields.io/badge/license-MIT-a0a0a8?labelColor=0a0a0b)
 
-[**Live demo**](https://YOUR-APP.up.railway.app) · [Quick start](#quick-start) · [API](#api) · [Deploy](#deploy-on-railway)
+[**Live demo**](https://project-kanso.up.railway.app) · [Quick start](#quick-start) · [API](#api) · [Deploy](#deploy-on-railway)
 
 <br />
 
@@ -25,7 +25,7 @@
 
 Kanso is a full-stack board app built with Express, MongoDB and Socket.IO. You sign up, create boards, add lists and cards, and invite teammates. Every change shows up instantly for everyone on the board.
 
-**Try it:** open the app in two browser windows, signed in as two different people. Move a card in one window and watch it move in the other.
+**Try it:** open the [live demo](https://project-kanso.up.railway.app) in two browser windows, signed in as two different people. Move a card in one window and watch it move in the other.
 
 ## Screenshots
 
