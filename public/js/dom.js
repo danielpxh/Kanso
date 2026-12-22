@@ -1,0 +1,221 @@
+// Small DOM helpers. All text goes in through textContent, never innerHTML.
+
+export function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value == null || value === false) continue;
+    if (key === 'class') el.className = value;
+    else if (key === 'style') {
+      for (const [prop, v] of Object.entries(value)) el.style.setProperty(prop, v);
+    } else if (key === 'dataset') Object.assign(el.dataset, value);
+    else if (key === 'value') el.value = value;
+    else if (key.startsWith('on') && typeof value === 'function') el.addEventListener(key.slice(2).toLowerCase(), value);
+    else el.setAttribute(key, value === true ? '' : value);
+  }
+  append(el, children);
+  return el;
+}
+
+function append(el, children) {
+  for (const child of children.flat(Infinity)) {
+    if (child == null || child === false) continue;
+    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+}
+
+const ICONS = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  text: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+  userPlus: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>',
+};
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+export function icon(name) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'i');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = ICONS[name] ?? ''; // static, trusted markup only
+  return svg;
+}
+
+export function brandMark() {
+  const wrap = h('span', { class: 'brand-mark', 'aria-hidden': 'true' });
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.innerHTML = '<rect x="1" y="2" width="3.6" height="12" rx="1.5"/><rect class="hi" x="6.2" y="2" width="3.6" height="8" rx="1.5"/><rect x="11.4" y="2" width="3.6" height="5" rx="1.5"/>';
+  wrap.append(svg);
+  return wrap;
+}
+
+const AVATAR_COLORS = ['#3ddc97', '#4cb8ff', '#a78bfa', '#fb7185', '#fbbf24', '#a3e635', '#fb923c', '#5eead4', '#f0abfc'];
+
+export function avatar(user, size = '') {
+  const name = user?.name || '?';
+  let hash = 0;
+  for (const ch of String(user?.id ?? name)) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  return h('span', { class: `avatar ${size}`, style: { '--av': AVATAR_COLORS[hash % AVATAR_COLORS.length] }, title: name }, initials);
+}
+
+export function avatarStack(users, max = 4, size = 'sm') {
+  const shown = users.slice(0, max);
+  return h('span', { class: 'stack' }, shown.map((u) => avatar(u, size)), users.length > max ? h('span', { class: 'more' }, `+${users.length - max}`) : null);
+}
+
+export function toast(message, type = '') {
+  const root = document.getElementById('toasts');
+  const el = h('div', { class: `toast ${type}` }, message);
+  root.append(el);
+  // Re-showing the popover moves toasts above any open dialog.
+  if (root.showPopover) {
+    if (root.matches(':popover-open')) root.hidePopover();
+    root.showPopover();
+  }
+  setTimeout(() => {
+    el.classList.add('leave');
+    setTimeout(() => {
+      el.remove();
+      if (!root.children.length && root.matches?.(':popover-open')) root.hidePopover();
+    }, 220);
+  }, type === 'error' ? 4500 : 2800);
+}
+
+export function timeAgo(date) {
+  const s = Math.round((Date.now() - new Date(date).getTime()) / 1000);
+  if (s < 45) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m}m ago`;
+  const hr = Math.round(m / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const d = Math.round(hr / 24);
+  if (d < 30) return `${d}d ago`;
+  return new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+/** Opens a modal <dialog>. Returns { dialog, close }. Removed from the DOM when closed. */
+export function openModal({ title, body, footer, className = '', onClose, head }) {
+  const dialog = h(
+    'dialog',
+    { class: `modal ${className}` },
+    head ?? h('div', { class: 'modal-head' }, h('h3', null, title), closeButton()),
+    h('div', { class: 'modal-body' }, body),
+    footer ? h('div', { class: 'modal-foot' }, footer) : null,
+  );
+  function closeButton() {
+    return h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => dialog.close() }, icon('close'));
+  }
+  // Close on a backdrop click, but not when a text selection drag ends there.
+  let downOnBackdrop = false;
+  dialog.addEventListener('pointerdown', (e) => {
+    downOnBackdrop = e.target === dialog;
+  });
+  dialog.addEventListener('click', (e) => {
+    if (downOnBackdrop && e.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => {
+    onClose?.();
+    dialog.remove();
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+  return { dialog, close: () => dialog.open && dialog.close(), closeButton };
+}
+
+export function confirmModal({ title, message, confirmText = 'Confirm', danger = false }) {
+  return new Promise((resolve) => {
+    let result = false;
+    const ok = h('button', { class: `btn ${danger ? 'btn-danger' : 'btn-primary'}`, type: 'button' }, confirmText);
+    const { close } = openModal({
+      title,
+      className: 'sm',
+      body: h('p', null, message),
+      footer: [h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => close() }, 'Cancel'), ok],
+      onClose: () => resolve(result),
+    });
+    ok.addEventListener('click', () => {
+      result = true;
+      close();
+    });
+    ok.focus();
+  });
+}
+
+export function promptModal({ title, label, value = '', placeholder = '', maxLength = 80, confirmText = 'Save' }) {
+  return new Promise((resolve) => {
+    let result = null;
+    const input = h('input', { class: 'input', value, placeholder, maxlength: maxLength, required: true, autocomplete: 'off' });
+    const form = h(
+      'form',
+      { class: 'field' },
+      h('span', null, label),
+      input,
+    );
+    const { close } = openModal({
+      title,
+      className: 'sm',
+      body: form,
+      footer: [
+        h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => close() }, 'Cancel'),
+        h('button', { class: 'btn btn-primary', type: 'button', onclick: () => form.requestSubmit() }, confirmText),
+      ],
+      onClose: () => resolve(result),
+    });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = input.value.trim();
+      if (!v) return input.focus();
+      result = v;
+      close();
+    });
+    input.focus();
+    input.select();
+  });
+}
+
+export function getTheme() {
+  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+}
+
+export function toggleTheme() {
+  const next = getTheme() === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#0a0a0b' : '#f7f7f8');
+  try {
+    localStorage.setItem('kanso-theme', next);
+  } catch {
+    /* private mode */
+  }
+  return next;
+}
+
+export function themeButton(onChange) {
+  const btn = h('button', { class: 'icon-btn', type: 'button' });
+  const paint = () => {
+    const dark = getTheme() === 'dark';
+    btn.replaceChildren(icon(dark ? 'sun' : 'moon'));
+    btn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    btn.title = btn.getAttribute('aria-label');
+  };
+  btn.addEventListener('click', () => {
+    toggleTheme();
+    paint();
+    onChange?.();
+  });
+  paint();
+  return btn;
+}

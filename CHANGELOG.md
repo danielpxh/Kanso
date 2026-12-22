@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to Kanso are listed here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-22
+
+First release.
+
+### Added
+
+- Accounts: sign up, sign in and sign out. Passwords are hashed with bcrypt. Sessions use a JWT in an httpOnly, SameSite=Lax cookie.
+- Boards with a title, description and color. New boards start with Backlog, In progress, Review and Done lists.
+- Lists and cards with create, rename, reorder and delete.
+- Card details: description, priority, labels, due date and assignee.
+- Drag and drop for cards and lists. Moves save one record using fractional positions.
+- Sharing: owners invite people by email and can remove them. Members can leave.
+- Permissions: only members can see a board. Only the owner can edit, share or delete it. Non-members get 404.
+- Live updates over Socket.IO for cards, lists, members and board changes.
+- Presence indicator showing who is on the board now.
+- Activity feed with the latest 50 events per board.
+- Overview page with board tiles and totals.
+- Dark (carbon black) theme by default, plus a light mode. Layout works from 375px phones to desktop.
+- Security: Helmet with a strict CSP, rate limits on sign in and the API, and same-origin checks for writes and sockets.
+- Health check at `/api/health`.
+- Local development with no setup: a MongoDB starts automatically when `MONGODB_URI` is empty.
+- `npm run seed` adds two demo accounts and a shared board to a local app.
+- Tests with Vitest, Supertest and socket.io-client against an in-memory MongoDB (31 tests).
+- Deploy files: Render blueprint, Dockerfile and GitHub Actions CI.
+
+[Unreleased]: https://github.com/danielpxh/Kanso/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/danielpxh/Kanso/releases/tag/v1.0.0
