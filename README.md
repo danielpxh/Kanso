@@ -29,21 +29,21 @@ Kanso is a full-stack board app built with Express, MongoDB and Socket.IO. You s
 
 ## Screenshots
 
+<p align="center">
+  <img src="docs/board-light.png" alt="Light mode with the live activity feed open" width="100%" /><br />
+  <sub>Light mode with the live activity feed</sub>
+</p>
+
 <table>
   <tr>
-    <td width="62%"><img src="docs/board-light.png" alt="Light mode with the live activity feed open" /></td>
-    <td width="38%"><img src="docs/card-dark.png" alt="Card details dialog" /></td>
+    <td width="50%" align="center"><img src="docs/card-dark.png" alt="Card details dialog" /></td>
+    <td width="50%" align="center"><img src="docs/mobile-dark.png" alt="Kanso on a phone" /></td>
   </tr>
   <tr>
-    <td align="center"><sub>Light mode with the live activity feed</sub></td>
     <td align="center"><sub>Card details: priority, assignee, due date, labels</sub></td>
+    <td align="center"><sub>On a phone, one list per screen</sub></td>
   </tr>
 </table>
-
-<p align="center">
-  <img src="docs/mobile-dark.png" alt="Kanso on a phone" width="260" /><br />
-  <sub>Works on phones, one list per screen</sub>
-</p>
 
 ## Features
 
