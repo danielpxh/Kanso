@@ -11,7 +11,8 @@ mongoose.set('strictQuery', true);
  */
 export async function connectDatabase(config) {
   if (config.mongoUri) {
-    await mongoose.connect(config.mongoUri);
+    // Fail within 15s (instead of 30s) so a blocked connection shows up quickly in the logs.
+    await mongoose.connect(config.mongoUri, { serverSelectionTimeoutMS: 15_000 });
     return { uri: config.mongoUri, stop: () => mongoose.disconnect() };
   }
 

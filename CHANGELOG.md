@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - README redesigned: header with badges, real screenshots (dark, light, card dialog, phone), feature and stack tables, and step-by-step Railway + MongoDB Atlas deploy.
 - Use the named `rateLimit` export from express-rate-limit (removes a deprecation warning).
+- Startup logs now say clearly when a setting is missing or MongoDB cannot be reached, and the database connection gives up after 15 seconds instead of 30.
 
 ### Added
 
