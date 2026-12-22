@@ -107,4 +107,25 @@ describe('realtime', () => {
     await new Promise((r) => setTimeout(r, 300));
     expect(leaked).toBe(false);
   });
+
+  it('sends a new display name live to everyone on your boards', async () => {
+    const owner = await signUp(t.app, 'Owner');
+    const member = await signUp(t.app, 'Member');
+    const { board } = await createBoard(owner.agent);
+    await owner.agent.post(`/api/boards/${board.id}/members`).send({ email: member.email }).expect(201);
+
+    const watcher = open(owner.cookie);
+    const mine = open(member.cookie);
+    await join(watcher, board.id);
+    await join(mine, board.id);
+
+    const updated = once(watcher, 'member:updated', (p) => p.member.name === 'Grace Hopper');
+    const presence = once(watcher, 'presence', (p) => p.users.some((u) => u.name === 'Grace Hopper'));
+    const self = once(mine, 'me:updated');
+    await member.agent.patch('/api/auth/me').send({ name: 'Grace Hopper' }).expect(200);
+
+    expect(await updated).toEqual({ boardId: board.id, member: { id: member.user.id, name: 'Grace Hopper', email: member.email } });
+    await presence;
+    expect((await self).user).toMatchObject({ name: 'Grace Hopper', hasPassword: true });
+  });
 });

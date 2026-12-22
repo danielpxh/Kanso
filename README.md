@@ -53,6 +53,7 @@ Kanso is a full-stack board app built with Express, MongoDB and Socket.IO. You s
 - Card details: description, priority, labels, due date and assignee
 - Share a board by email. Members edit cards. Only the owner manages the board.
 - Sign in with email and password, Google, GitHub or company SSO (OpenID Connect)
+- Account settings: change your display name and password
 - Live updates, a "2 online" presence indicator, and an activity feed
 - Carbon-black dark mode by default, with a light mode
 - Layout that works from 375px phones to wide desktops
@@ -68,7 +69,7 @@ Kanso is a full-stack board app built with Express, MongoDB and Socket.IO. You s
 | Real time | Socket.IO rooms per board. Membership is checked before a socket can join. |
 | Ordering | Fractional positions, so moving a card writes one document |
 | Security | Helmet with a strict CSP, rate limits on sign in, and same-origin checks for writes and sockets |
-| Tests | 45 tests with Vitest, Supertest and socket.io-client, run against an in-memory MongoDB |
+| Tests | 52 tests with Vitest, Supertest and socket.io-client, run against an in-memory MongoDB |
 | CI/CD | GitHub Actions runs lint and tests. Railway builds from the Dockerfile. |
 
 ## Tech stack
@@ -186,6 +187,8 @@ All routes are under `/api` and use JSON. Unknown fields are rejected.
 | POST | `/auth/login` | anyone | → 200 or 401 |
 | POST | `/auth/logout` | anyone | → 204 |
 | GET | `/auth/me` | signed in | → 200 or 401 |
+| PATCH | `/auth/me` | signed in | `{ name }`, sends `member:updated` to your boards |
+| PUT | `/auth/me/password` | signed in | `{ currentPassword?, newPassword }`, current is needed if you have one |
 | GET | `/boards` | signed in | Boards you are a member of |
 | POST | `/boards` | signed in | `{ title, description?, color? }` → 201, starts with 4 lists |
 | GET | `/boards/:id` | member | Board, members, lists and cards |
@@ -212,7 +215,7 @@ All routes are under `/api` and use JSON. Unknown fields are rejected.
 
 The client connects with its session cookie and sends `board:join` with a board id. The server checks membership before the socket joins the room.
 
-Events sent to the board room: `presence`, `board:updated`, `board:deleted`, `board:refresh`, `member:added`, `member:removed`, `list:created`, `list:updated`, `list:deleted`, `card:created`, `card:updated`, `card:moved`, `card:deleted`, `activity:new`.
+Events sent to the board room: `presence`, `board:updated`, `board:deleted`, `board:refresh`, `member:added`, `member:updated`, `member:removed`, `list:created`, `list:updated`, `list:deleted`, `card:created`, `card:updated`, `card:moved`, `card:deleted`, `activity:new`.
 
 Each user also has a private room. It receives `boards:changed` when they are invited or removed, or when a board they are on changes.
 

@@ -235,6 +235,17 @@ export class BoardView {
         this.membersModal?.render();
         this.modal?.renderAssignees();
         break;
+      case 'member:updated': {
+        if (!forThisBoard) return;
+        const m = this.member(p.member.id);
+        if (!m) return;
+        Object.assign(m, p.member);
+        this.renderHeader();
+        this.membersModal?.render();
+        this.modal?.renderAssignees();
+        this.scheduleRender();
+        break;
+      }
       case 'member:removed':
         if (!forThisBoard) return;
         if (p.userId === this.me.id) {

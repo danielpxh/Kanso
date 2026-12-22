@@ -15,8 +15,8 @@ describe('auth', () => {
       .post('/api/auth/register')
       .send({ name: 'Ada', email: 'ADA@Example.com', password: 'long-enough-1' })
       .expect(201);
-    expect(res.body.user).toEqual({ id: expect.any(String), name: 'Ada', email: 'ada@example.com' });
-    expect(JSON.stringify(res.body)).not.toMatch(/password/i);
+    expect(res.body.user).toEqual({ id: expect.any(String), name: 'Ada', email: 'ada@example.com', hasPassword: true, connected: [] });
+    expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|identities|long-enough-1/);
     const cookie = res.headers['set-cookie'][0];
     expect(cookie).toMatch(/kanso_token=/);
     expect(cookie).toMatch(/HttpOnly/i);

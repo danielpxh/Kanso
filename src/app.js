@@ -52,7 +52,7 @@ export function createApp(config) {
       legacyHeaders: false,
       message: { error: 'Too many attempts. Try again in a few minutes.' },
     });
-    app.use(['/api/auth/login', '/api/auth/register'], authLimiter);
+    app.use(['/api/auth/login', '/api/auth/register', '/api/auth/me/password'], authLimiter);
   }
 
   app.get('/api/health', (_req, res) => {

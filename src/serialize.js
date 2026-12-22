@@ -6,6 +6,15 @@ export function toUser(u) {
   return { id: id(u), name: u.name, email: u.email };
 }
 
+/** The signed-in person's own account. Never used for other people. */
+export function toSelf(u) {
+  return {
+    ...toUser(u),
+    hasPassword: Boolean(u.passwordHash),
+    connected: [...new Set((u.identities ?? []).map((i) => i.provider))].sort(),
+  };
+}
+
 export function toBoardSummary(b, extra = {}) {
   return {
     id: id(b),

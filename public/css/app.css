@@ -237,8 +237,16 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .nav-empty { color: var(--text-3); font-size: 13px; padding: 6px 10px; }
 .swatch { width: 9px; height: 9px; border-radius: 3px; flex: none; background: var(--sw, var(--c-emerald)); }
 .sidebar-foot { border-top: 1px solid var(--border); padding: 10px; display: flex; align-items: center; gap: 8px; }
-.me { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.me {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px;
+  margin: -4px 0 -4px -6px; padding: 4px 6px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.me:hover { background: var(--surface-2); }
+.me:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.me-text { display: grid; }
 .me-text { min-width: 0; line-height: 1.25; }
+.me-name, .me-email { display: block; }
 .me-name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .me-email { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scrim { display: none; }
@@ -388,6 +396,22 @@ dialog.modal {
   box-shadow: var(--shadow-lg);
 }
 dialog.modal.sm { width: min(420px, calc(100vw - 24px)); }
+.account { display: grid; gap: 0; }
+.account-section { display: grid; gap: 14px; padding: 18px 0; border-top: 1px solid var(--border); }
+.account-section:first-child { padding-top: 2px; border-top: 0; }
+.account-section:last-child { padding-bottom: 4px; }
+.account-section form { display: grid; gap: 14px; }
+.account-section h4 { margin: 0; font-size: 13px; font-weight: 600; }
+.account-actions { display: flex; justify-content: flex-end; }
+.readonly { height: 38px; display: flex; align-items: center; padding: 0 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.methods { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); }
+.methods li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.methods li + li { border-top: 1px solid var(--border); }
+.method-icon { display: grid; place-items: center; width: 18px; height: 18px; color: var(--text-2); }
+.method-icon svg { width: 18px; height: 18px; }
+.method-name { flex: 1; font-size: 13px; }
+.badge.on { color: var(--accent); border-color: var(--accent); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 dialog.modal::backdrop { background: var(--scrim); backdrop-filter: blur(3px); }
 dialog.modal[open] { animation: pop 0.16s ease-out; }
 @keyframes pop { from { opacity: 0; transform: translateY(6px) scale(0.985); } }
@@ -397,6 +421,7 @@ dialog.modal[open] { animation: pop 0.16s ease-out; }
 .modal-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); }
 .modal-foot .left { margin-right: auto; }
 .modal p { margin: 0; color: var(--text-2); }
+.modal .form-error { color: var(--danger); }
 
 .card-modal .crumb { font: 11px var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-3); flex: 1; }
 .title-input { width: 100%; border: 0; background: transparent; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; resize: none; padding: 2px 0; line-height: 1.3; overflow: hidden; }

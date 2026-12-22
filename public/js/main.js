@@ -1,6 +1,8 @@
 import { api } from './api.js';
 import { avatar, avatarStack, brandMark, h, icon, logo, openModal, themeButton, timeAgo, toast } from './dom.js';
 import { BoardView } from './board.js';
+import { openAccountModal } from './account.js';
+import { PASSWORD_HINT, passwordField, passwordProblem } from './password.js';
 
 export const BOARD_COLORS = ['emerald', 'sky', 'violet', 'rose', 'amber', 'slate', 'lime', 'orange'];
 export const colorVar = (c) => `var(--c-${BOARD_COLORS.includes(c) ? c : 'emerald'})`;
@@ -38,20 +40,16 @@ let pendingAuthError = takeAuthError();
 let providersPromise = null;
 const loadProviders = () => (providersPromise ??= api.providers().then((r) => r.providers ?? [], () => []));
 
-// New passwords: at least 12 characters with a symbol. Matches the server rule.
-const PASSWORD_HINT = 'At least 12 characters, with a symbol like ! @ # or -.';
-function passwordProblem(value) {
-  if (value.length < 12) return 'Password must be at least 12 characters.';
-  if (!/[^A-Za-z0-9\s]/.test(value)) return 'Password must include a symbol, like ! @ # or -.';
-  return null;
-}
-
 function renderAuth(mode = 'login') {
   teardown();
   const isLogin = mode === 'login';
   const error = h('p', { class: 'form-error', role: 'alert' });
   const submit = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, isLogin ? 'Sign in' : 'Create account');
-  const password = passwordField(isLogin);
+  const password = passwordField(
+    isLogin
+      ? { id: 'password-login', autocomplete: 'current-password', placeholder: 'Your password' }
+      : { id: 'password-new', autocomplete: 'new-password', placeholder: 'At least 12 characters', hint: PASSWORD_HINT },
+  );
   const fields = [
     !isLogin && field('Name', h('input', { class: 'input', name: 'name', autocomplete: 'name', required: true, maxlength: 60, placeholder: 'Ada Lovelace' })),
     field('Email', h('input', { class: 'input', name: 'email', type: 'email', autocomplete: 'email', required: true, placeholder: 'you@company.com' })),
@@ -115,7 +113,7 @@ function renderAuth(mode = 'login') {
       h(
         'section',
         { class: 'auth-art' },
-        h('div', { class: 'brand' }, brandMark(), 'kanso'),
+        h('div', { class: 'brand' }, brandMark(), 'Kanso'),
         h('div', null, h('h1', null, 'Plan together. See it move live.'), h('p', null, 'Boards, lists and cards that sync in real time for everyone on your team. Calm by design.'), preview),
         h('div', { class: 'auth-foot' }, h('span', null, '● Real-time sync'), h('span', null, '● Shared boards'), h('span', null, '● Dark by default')),
       ),
@@ -126,7 +124,7 @@ function renderAuth(mode = 'login') {
         h(
           'div',
           { class: 'auth-card' },
-          h('div', { class: 'brand' }, brandMark(), 'kanso'),
+          h('div', { class: 'brand' }, brandMark(), 'Kanso'),
           h('h2', null, isLogin ? 'Welcome back' : 'Create your account'),
           h('p', { class: 'sub' }, isLogin ? 'Sign in to your boards.' : 'Start a board and invite your team.'),
           providers,
@@ -146,38 +144,6 @@ function renderAuth(mode = 'login') {
 
 function field(label, input) {
   return h('label', { class: 'field' }, h('span', null, label), input);
-}
-
-/** Password input with a show/hide button. Returns { el, input }. */
-function passwordField(isLogin) {
-  const id = `password-${isLogin ? 'login' : 'new'}`;
-  const input = h('input', {
-    id,
-    class: 'input',
-    name: 'password',
-    type: 'password',
-    autocomplete: isLogin ? 'current-password' : 'new-password',
-    required: true,
-    maxlength: 128,
-    placeholder: isLogin ? 'Your password' : 'At least 12 characters',
-    'aria-describedby': isLogin ? null : `${id}-hint`,
-  });
-  const toggle = h('button', { class: 'pw-toggle', type: 'button', 'aria-label': 'Show password', 'aria-pressed': 'false', 'aria-controls': id }, icon('eye'));
-  toggle.addEventListener('click', () => {
-    const show = input.type === 'password';
-    input.type = show ? 'text' : 'password';
-    toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
-    toggle.setAttribute('aria-pressed', String(show));
-    toggle.replaceChildren(icon(show ? 'eyeOff' : 'eye'));
-  });
-  const el = h(
-    'div',
-    { class: 'field' },
-    h('label', { for: id }, 'Password'),
-    h('div', { class: 'pw-wrap' }, input, toggle),
-    !isLogin && h('p', { class: 'hint', id: `${id}-hint` }, PASSWORD_HINT),
-  );
-  return { el, input };
 }
 
 /* ---------------- Shell ---------------- */
@@ -200,14 +166,14 @@ function renderShell() {
       h(
         'div',
         { class: 'sidebar-top' },
-        h('div', { class: 'brand' }, brandMark(), 'kanso'),
+        h('div', { class: 'brand' }, brandMark(), 'Kanso'),
         h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newBoardModal() }, icon('plus'), 'New board'),
       ),
       nav,
       h(
         'div',
         { class: 'sidebar-foot' },
-        h('div', { class: 'me' }, avatar(state.me, 'lg'), h('div', { class: 'me-text' }, h('div', { class: 'me-name' }, state.me.name), h('div', { class: 'me-email' }, state.me.email))),
+        meButton(),
         themeButton(),
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Sign out', title: 'Sign out', onclick: signOut }, icon('logout')),
       ),
@@ -422,6 +388,30 @@ function newBoardModal() {
   });
 }
 
+/* ---------------- Account ---------------- */
+
+function meButton() {
+  return h(
+    'button',
+    { class: 'me', type: 'button', title: 'Account settings', 'aria-label': `Account settings for ${state.me.name}`, onclick: openAccount },
+    avatar(state.me, 'lg'),
+    h('span', { class: 'me-text' }, h('span', { class: 'me-name' }, state.me.name), h('span', { class: 'me-email' }, state.me.email)),
+  );
+}
+
+function openAccount() {
+  setNav(false);
+  openAccountModal({ me: state.me, providers: loadProviders(), onChange: applyMe });
+}
+
+/** Updates the signed-in person everywhere: sidebar, greeting and open board. */
+function applyMe(user) {
+  if (!state.me) return;
+  Object.assign(state.me, user); // the board view holds the same object
+  document.querySelector('.sidebar-foot .me')?.replaceWith(meButton());
+  if (state.view?.kind === 'home') renderHome();
+}
+
 /* ---------------- Realtime ---------------- */
 
 function connectSocket() {
@@ -443,6 +433,7 @@ function connectSocket() {
     if (err.message === 'unauthorized') handleSignedOut();
   });
   socket.on('boards:changed', () => refreshBoards());
+  socket.on('me:updated', (p) => p?.user && applyMe(p.user));
   socket.onAny((event, payload) => state.view?.handle?.(event, payload));
 }
 

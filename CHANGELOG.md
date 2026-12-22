@@ -7,15 +7,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Tab title is now just "Kanso", and the logo text uses a capital K.
 - README redesigned: header with badges, real screenshots (dark, light, card dialog, phone), feature and stack tables, and step-by-step Railway + MongoDB Atlas deploy.
 - Use the named `rateLimit` export from express-rate-limit (removes a deprecation warning).
 - New passwords must be at least 12 characters and include a symbol. Existing passwords keep working.
 - Startup logs now say clearly when a setting is missing or MongoDB cannot be reached, and the database connection gives up after 15 seconds instead of 30.
 
+### Fixed
+
+- Error messages inside dialogs now show in red instead of grey.
+
 ### Added
 
 - Sign in with Google, GitHub or any OpenID Connect SSO provider. Uses the authorization code flow with PKCE. Each button shows up only when its client id and secret are set. A provider account links to an existing account with the same verified email.
 - Show or hide the password while typing.
+- Account settings: click your name in the sidebar to change your display name (others see it live), change your password, or add one if you signed up with Google, GitHub or SSO. It also shows which sign-in methods are connected.
 - MIT `LICENSE` file.
 - Screenshots in `docs/`.
 

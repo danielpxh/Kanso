@@ -23,6 +23,7 @@ export const noopRealtime = {
   toBoard() {},
   toUser() {},
   async removeUserFromBoard() {},
+  async renameUser() {},
   async closeBoard() {},
 };
 
@@ -102,6 +103,15 @@ export function createRealtime(httpServer, config) {
     },
     toUser(userId, event, payload) {
       io.to(userRoom(userId)).emit(event, payload);
+    },
+    /** Updates the name on this person's open sockets and refreshes "online" lists. */
+    async renameUser(userId, name) {
+      const boards = new Set();
+      for (const s of await io.in(userRoom(userId)).fetchSockets()) {
+        s.data.user = { ...s.data.user, name };
+        for (const room of s.rooms) if (room.startsWith('board:')) boards.add(room.slice(6));
+      }
+      await Promise.all([...boards].map((id) => broadcastPresence(id)));
     },
     async removeUserFromBoard(boardId, userId) {
       const sockets = await io.in(boardRoom(boardId)).fetchSockets();
