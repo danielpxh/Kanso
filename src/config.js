@@ -14,8 +14,39 @@ export function loadConfig(overrides = {}) {
     cookieName: 'kanso_token',
     bcryptRounds: isTest ? 4 : 12,
     rateLimit: !isTest,
+    // Public base URL for OAuth redirect URIs, e.g. https://project-kanso.up.railway.app.
+    // When empty, it is worked out from each request.
+    appUrl: (env.APP_URL || '').replace(/\/+$/, ''),
+    oauth: {
+      google: provider(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET, {
+        type: 'oidc',
+        label: 'Google',
+        issuer: 'https://accounts.google.com',
+        scope: 'openid email profile',
+      }),
+      github: provider(env.GITHUB_CLIENT_ID, env.GITHUB_CLIENT_SECRET, {
+        type: 'github',
+        label: 'GitHub',
+        authorizeUrl: 'https://github.com/login/oauth/authorize',
+        tokenUrl: 'https://github.com/login/oauth/access_token',
+        apiUrl: 'https://api.github.com',
+        scope: 'read:user user:email',
+      }),
+      sso: provider(env.OIDC_CLIENT_ID, env.OIDC_CLIENT_SECRET, {
+        type: 'oidc',
+        label: env.OIDC_LABEL || 'SSO',
+        issuer: (env.OIDC_ISSUER || '').replace(/\/+$/, ''),
+        scope: env.OIDC_SCOPES || 'openid email profile',
+        // Some company identity providers (e.g. Microsoft Entra) do not send email_verified.
+        // Set OIDC_TRUST_EMAIL=true only if your provider controls who owns each email.
+        trustEmail: env.OIDC_TRUST_EMAIL === 'true',
+      }),
+    },
     ...overrides,
   };
+  if (config.oauth.sso && !config.oauth.sso.issuer) {
+    throw new Error('OIDC_ISSUER must be set when OIDC_CLIENT_ID is set.');
+  }
 
   if (!config.jwtSecret) {
     if (isProduction) throw new Error('JWT_SECRET must be set in production.');
@@ -29,4 +60,10 @@ export function loadConfig(overrides = {}) {
   }
 
   return config;
+}
+
+/** A provider is on only when both its client id and secret are set. */
+function provider(clientId, clientSecret, settings) {
+  if (!clientId || !clientSecret) return null;
+  return { clientId, clientSecret, ...settings };
 }

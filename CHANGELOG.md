@@ -9,10 +9,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - README redesigned: header with badges, real screenshots (dark, light, card dialog, phone), feature and stack tables, and step-by-step Railway + MongoDB Atlas deploy.
 - Use the named `rateLimit` export from express-rate-limit (removes a deprecation warning).
+- New passwords must be at least 12 characters and include a symbol. Existing passwords keep working.
 - Startup logs now say clearly when a setting is missing or MongoDB cannot be reached, and the database connection gives up after 15 seconds instead of 30.
 
 ### Added
 
+- Sign in with Google, GitHub or any OpenID Connect SSO provider. Uses the authorization code flow with PKCE. Each button shows up only when its client id and secret are set. A provider account links to an existing account with the same verified email.
+- Show or hide the password while typing.
 - MIT `LICENSE` file.
 - Screenshots in `docs/`.
 

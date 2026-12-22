@@ -5,11 +5,11 @@ import { loadConfig } from '../src/config.js';
 import { buildServer } from '../src/server.js';
 
 /** Starts an in-memory MongoDB and a fresh app for one test file. */
-export async function startTestServer() {
+export async function startTestServer(overrides = {}) {
   const mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri('kanso-test'));
   await mongoose.connection.syncIndexes();
-  const config = loadConfig({ nodeEnv: 'test', rateLimit: false, bcryptRounds: 4, jwtSecret: 'test-secret-that-is-long-enough-1234' });
+  const config = loadConfig({ nodeEnv: 'test', rateLimit: false, bcryptRounds: 4, jwtSecret: 'test-secret-that-is-long-enough-1234', ...overrides });
   const { app, httpServer, realtime } = buildServer(config);
 
   return {

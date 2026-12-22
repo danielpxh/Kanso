@@ -10,10 +10,21 @@ const userSchema = new Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 60 },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-    passwordHash: { type: String, required: true },
+    // Empty for people who only sign in with Google, GitHub or SSO.
+    passwordHash: { type: String, default: null },
+    // Linked sign-in accounts. key is "provider:subject", e.g. "google:1093...".
+    identities: [
+      {
+        _id: false,
+        key: { type: String, required: true },
+        provider: { type: String, required: true },
+      },
+    ],
   },
   { timestamps: true },
 );
+// One provider account can belong to only one Kanso user.
+userSchema.index({ 'identities.key': 1 }, { unique: true, partialFilterExpression: { 'identities.key': { $exists: true } } });
 
 const boardSchema = new Schema(
   {

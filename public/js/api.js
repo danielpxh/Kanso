@@ -37,6 +37,7 @@ export const api = {
   me: () => get('/api/auth/me'),
   login: (body) => post('/api/auth/login', body),
   register: (body) => post('/api/auth/register', body),
+  providers: () => get('/api/auth/providers'),
   logout: () => post('/api/auth/logout'),
 
   boards: () => get('/api/boards'),

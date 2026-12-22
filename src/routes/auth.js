@@ -8,10 +8,18 @@ import { toUser } from '../serialize.js';
 
 const email = z.string().trim().toLowerCase().max(254).email('Enter a valid email.');
 
+// New passwords: at least 12 characters with at least one symbol. Sign in accepts any
+// existing password, so accounts made under the old rule keep working.
+export const newPassword = z
+  .string()
+  .min(12, 'Password must be at least 12 characters.')
+  .max(128, 'Password must be 128 characters or fewer.')
+  .regex(/[^A-Za-z0-9\s]/, 'Password must include a symbol, like ! @ # or -.');
+
 const registerSchema = z.strictObject({
   name: z.string().trim().min(1, 'Name is required.').max(60),
   email,
-  password: z.string().min(8, 'Password must be at least 8 characters.').max(128),
+  password: newPassword,
 });
 
 const loginSchema = z.strictObject({
@@ -43,8 +51,11 @@ export function authRoutes(config) {
   router.post('/login', validate(loginSchema), async (req, res) => {
     const { email, password } = req.body;
     const user = await User.findOne({ email }).lean();
-    const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
-    if (!user || !ok) throw unauthorized('Email or password is incorrect.');
+    // Accounts made with Google, GitHub or SSO have no password. They still run the
+    // dummy compare (same timing) but can never pass.
+    const hash = user?.passwordHash || null;
+    const ok = await bcrypt.compare(password, hash ?? DUMMY_HASH);
+    if (!user || !hash || !ok) throw unauthorized('Email or password is incorrect.');
     setAuthCookie(res, config, user._id);
     res.json({ user: toUser(user) });
   });

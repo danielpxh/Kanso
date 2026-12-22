@@ -52,6 +52,7 @@ Kanso is a full-stack board app built with Express, MongoDB and Socket.IO. You s
 - Boards with lists and cards, which you can drag and drop to reorder
 - Card details: description, priority, labels, due date and assignee
 - Share a board by email. Members edit cards. Only the owner manages the board.
+- Sign in with email and password, Google, GitHub or company SSO (OpenID Connect)
 - Live updates, a "2 online" presence indicator, and an activity feed
 - Carbon-black dark mode by default, with a light mode
 - Layout that works from 375px phones to wide desktops
@@ -61,13 +62,13 @@ Kanso is a full-stack board app built with Express, MongoDB and Socket.IO. You s
 | Area | What it does |
 | --- | --- |
 | REST API | Validates every request with zod and rejects unknown fields. Returns proper status codes: 201, 204, 400, 401, 403, 404, 409. |
-| Auth | Hashes passwords with bcrypt. Keeps the JWT in an httpOnly, SameSite=Lax cookie. |
+| Auth | Hashes passwords with bcrypt (12+ characters with a symbol). Google, GitHub and OIDC SSO use the authorization code flow with PKCE and a signed state cookie. Keeps the JWT in an httpOnly, SameSite=Lax cookie. |
 | Authorization | Lets only members see a board, and only the owner edit, share or delete it. Non-members get 404, so board ids don't leak. |
 | Database | MongoDB with Mongoose, with indexes on the main queries |
 | Real time | Socket.IO rooms per board. Membership is checked before a socket can join. |
 | Ordering | Fractional positions, so moving a card writes one document |
 | Security | Helmet with a strict CSP, rate limits on sign in, and same-origin checks for writes and sockets |
-| Tests | 31 tests with Vitest, Supertest and socket.io-client, run against an in-memory MongoDB |
+| Tests | 45 tests with Vitest, Supertest and socket.io-client, run against an in-memory MongoDB |
 | CI/CD | GitHub Actions runs lint and tests. Railway builds from the Dockerfile. |
 
 ## Tech stack
@@ -155,6 +156,18 @@ Railway builds the app from the `Dockerfile`. `railway.json` sets the start comm
    `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
 3. Go to **Settings > Networking > Generate Domain** and enter port `3000`.
 4. Open the URL and check `/api/health` returns `{"ok":true}`.
+
+**3. Sign in with Google, GitHub or SSO (optional)**
+
+Each button appears only when its variables are set. First add `APP_URL` with your public URL, for example `https://project-kanso.up.railway.app`, with no slash at the end.
+
+| Provider | Where to create the app | Callback URL | Variables |
+| --- | --- | --- | --- |
+| Google | Google Cloud Console > APIs & Services > Credentials > OAuth client ID (Web application) | `<APP_URL>/api/auth/google/callback` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| GitHub | GitHub > Settings > Developer settings > OAuth Apps > New OAuth App | `<APP_URL>/api/auth/github/callback` | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` |
+| SSO (OIDC) | Your identity provider, e.g. Okta, Microsoft Entra ID, Auth0 or Keycloak | `<APP_URL>/api/auth/sso/callback` | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, optional `OIDC_LABEL` |
+
+If someone signs in with a provider using the same verified email as an existing account, both sign-in methods lead to that one account.
 
 You can use Railway's own MongoDB instead of Atlas. Add **New > Database > MongoDB** to the project and set `MONGODB_URI` to `${{MongoDB.MONGO_URL}}`.
 

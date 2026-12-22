@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { avatar, avatarStack, brandMark, h, icon, openModal, themeButton, timeAgo, toast } from './dom.js';
+import { avatar, avatarStack, brandMark, h, icon, logo, openModal, themeButton, timeAgo, toast } from './dom.js';
 import { BoardView } from './board.js';
 
 export const BOARD_COLORS = ['emerald', 'sky', 'violet', 'rose', 'amber', 'slate', 'lime', 'orange'];
@@ -10,34 +10,68 @@ const state = { me: null, boards: [], socket: null, view: null, shell: null };
 
 /* ---------------- Auth ---------------- */
 
+// The server sends only a short code after a failed Google, GitHub or SSO sign-in.
+const AUTH_ERRORS = {
+  cancelled: 'Sign-in was cancelled.',
+  expired: 'Sign-in took too long. Please try again.',
+  mismatch: 'Sign-in could not be checked. Please try again.',
+  unreachable: 'Could not reach the sign-in service. Please try again.',
+  rejected: 'The sign-in service turned down the request. Please try again.',
+  no_email: 'That account did not share an email address with Kanso.',
+  unverified: 'Please verify your email address with that service first.',
+  setup: 'This sign-in option is not set up correctly.',
+  failed: 'Sign-in failed. Please try again.',
+};
+
+/** Reads ?auth_error=<code> once, then removes it from the address bar. */
+function takeAuthError() {
+  const params = new URLSearchParams(location.search);
+  const code = params.get('auth_error');
+  if (!code) return null;
+  params.delete('auth_error');
+  const query = params.toString();
+  history.replaceState(null, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
+  return AUTH_ERRORS[code] ?? AUTH_ERRORS.failed;
+}
+
+let pendingAuthError = takeAuthError();
+let providersPromise = null;
+const loadProviders = () => (providersPromise ??= api.providers().then((r) => r.providers ?? [], () => []));
+
+// New passwords: at least 12 characters with a symbol. Matches the server rule.
+const PASSWORD_HINT = 'At least 12 characters, with a symbol like ! @ # or -.';
+function passwordProblem(value) {
+  if (value.length < 12) return 'Password must be at least 12 characters.';
+  if (!/[^A-Za-z0-9\s]/.test(value)) return 'Password must include a symbol, like ! @ # or -.';
+  return null;
+}
+
 function renderAuth(mode = 'login') {
   teardown();
   const isLogin = mode === 'login';
   const error = h('p', { class: 'form-error', role: 'alert' });
   const submit = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, isLogin ? 'Sign in' : 'Create account');
+  const password = passwordField(isLogin);
   const fields = [
     !isLogin && field('Name', h('input', { class: 'input', name: 'name', autocomplete: 'name', required: true, maxlength: 60, placeholder: 'Ada Lovelace' })),
     field('Email', h('input', { class: 'input', name: 'email', type: 'email', autocomplete: 'email', required: true, placeholder: 'you@company.com' })),
-    field(
-      'Password',
-      h('input', {
-        class: 'input',
-        name: 'password',
-        type: 'password',
-        autocomplete: isLogin ? 'current-password' : 'new-password',
-        required: true,
-        minlength: isLogin ? null : 8,
-        placeholder: isLogin ? 'Your password' : 'At least 8 characters',
-      }),
-    ),
+    password.el,
   ];
 
-  const form = h('form', { novalidate: false }, fields, error, submit);
+  const form = h('form', null, fields, error, submit);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     error.textContent = '';
-    submit.disabled = true;
     const body = Object.fromEntries(new FormData(form));
+    if (!isLogin) {
+      const problem = passwordProblem(body.password);
+      if (problem) {
+        error.textContent = problem;
+        password.input.focus();
+        return;
+      }
+    }
+    submit.disabled = true;
     try {
       const { user } = isLogin ? await api.login(body) : await api.register(body);
       state.me = user;
@@ -46,6 +80,24 @@ function renderAuth(mode = 'login') {
       error.textContent = err.message;
       submit.disabled = false;
     }
+  });
+
+  if (pendingAuthError) {
+    error.textContent = pendingAuthError;
+    pendingAuthError = null;
+  }
+
+  // Google, GitHub and SSO buttons. Hidden until the server says which are set up.
+  const providers = h('div', { class: 'oauth', hidden: true });
+  loadProviders().then((list) => {
+    if (!list.length || !providers.isConnected) return;
+    providers.replaceChildren(
+      ...list.map((p) =>
+        h('a', { class: 'btn btn-block btn-oauth', href: `/api/auth/${encodeURIComponent(p.id)}/start` }, logo(p.id), `Continue with ${p.label}`),
+      ),
+      h('div', { class: 'or', role: 'separator' }, h('span', null, isLogin ? 'or sign in with email' : 'or sign up with email')),
+    );
+    providers.hidden = false;
   });
 
   const preview = h(
@@ -77,6 +129,7 @@ function renderAuth(mode = 'login') {
           h('div', { class: 'brand' }, brandMark(), 'kanso'),
           h('h2', null, isLogin ? 'Welcome back' : 'Create your account'),
           h('p', { class: 'sub' }, isLogin ? 'Sign in to your boards.' : 'Start a board and invite your team.'),
+          providers,
           form,
           h(
             'p',
@@ -93,6 +146,38 @@ function renderAuth(mode = 'login') {
 
 function field(label, input) {
   return h('label', { class: 'field' }, h('span', null, label), input);
+}
+
+/** Password input with a show/hide button. Returns { el, input }. */
+function passwordField(isLogin) {
+  const id = `password-${isLogin ? 'login' : 'new'}`;
+  const input = h('input', {
+    id,
+    class: 'input',
+    name: 'password',
+    type: 'password',
+    autocomplete: isLogin ? 'current-password' : 'new-password',
+    required: true,
+    maxlength: 128,
+    placeholder: isLogin ? 'Your password' : 'At least 12 characters',
+    'aria-describedby': isLogin ? null : `${id}-hint`,
+  });
+  const toggle = h('button', { class: 'pw-toggle', type: 'button', 'aria-label': 'Show password', 'aria-pressed': 'false', 'aria-controls': id }, icon('eye'));
+  toggle.addEventListener('click', () => {
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    toggle.setAttribute('aria-pressed', String(show));
+    toggle.replaceChildren(icon(show ? 'eyeOff' : 'eye'));
+  });
+  const el = h(
+    'div',
+    { class: 'field' },
+    h('label', { for: id }, 'Password'),
+    h('div', { class: 'pw-wrap' }, input, toggle),
+    !isLogin && h('p', { class: 'hint', id: `${id}-hint` }, PASSWORD_HINT),
+  );
+  return { el, input };
 }
 
 /* ---------------- Shell ---------------- */

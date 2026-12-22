@@ -8,6 +8,7 @@ import { requireAuth } from './auth.js';
 import { apiNotFound, errorHandler, forbidden } from './http.js';
 import { noopRealtime, originAllowed } from './realtime.js';
 import { authRoutes } from './routes/auth.js';
+import { oauthRoutes } from './routes/oauth.js';
 import { boardRoutes } from './routes/boards.js';
 import { listRoutes } from './routes/lists.js';
 import { cardRoutes } from './routes/cards.js';
@@ -61,6 +62,7 @@ export function createApp(config) {
 
   const auth = requireAuth(config);
   app.use('/api/auth', authRoutes(config));
+  app.use('/api/auth', oauthRoutes(config));
   app.use('/api/boards', auth, boardRoutes());
   app.use('/api/lists', auth, listRoutes());
   app.use('/api/cards', auth, cardRoutes());
