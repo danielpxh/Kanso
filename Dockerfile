@@ -1,4 +1,4 @@
-# Optional. Render, Railway and Fly.io can all build from this file.
+# Railway builds from this file (see railway.json). Fly.io can use it too.
 # You do not need Docker to run Kanso locally.
 FROM node:22-alpine
 WORKDIR /app

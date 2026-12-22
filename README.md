@@ -1,6 +1,6 @@
 # Kanso
 
-**Live demo:** https://YOUR-APP.onrender.com  &nbsp;·&nbsp; **Demo video:** add a short screen recording here (drag `docs/demo.mp4` into a GitHub issue to get a link)
+**Live demo:** https://YOUR-APP.up.railway.app  &nbsp;·&nbsp; **Demo video:** add a short screen recording here (drag `docs/demo.mp4` into a GitHub issue to get a link)
 
 Kanso is a real-time project board. Sign up, create a board, add lists and cards, and invite teammates. Every change shows up live for everyone on the board. Open two browser windows and watch a card move in both.
 
@@ -16,7 +16,7 @@ Carbon black by default, with a light mode.
 - **Drag and drop** for cards and lists, with fractional positions so a move updates one document
 - **Tests**: Vitest + Supertest + socket.io-client against an in-memory MongoDB
 - **Security**: Helmet (CSP), rate limits on sign in, same-origin checks for writes and sockets
-- **Deploy** on Render with the included `render.yaml`, or anywhere with the `Dockerfile`
+- **Deploy** on Railway with the included `railway.json` and `Dockerfile`
 
 ## Run it locally
 
@@ -89,15 +89,24 @@ The client connects with its session cookie and sends `board:join` with a board 
 
 Each user also has a private room that receives `boards:changed` when they are invited, removed, or a board they are on changes.
 
-## Deploy on Render
+## Deploy on Railway
 
-1. Create a free MongoDB Atlas cluster. Add a database user and allow access from anywhere (`0.0.0.0/0`). Copy the connection string.
-2. Push this repo to GitHub.
-3. In Render, choose **New > Blueprint** and pick the repo. Render reads `render.yaml`.
-4. Paste the Atlas string into `MONGODB_URI`. `JWT_SECRET` is generated for you.
-5. Open the URL Render gives you and put it at the top of this README.
+Railway builds the app from the `Dockerfile`. `railway.json` sets the start command, the health check (`/api/health`) and restarts on failure.
 
-**Railway or Fly.io:** both can build from the `Dockerfile`. Set `NODE_ENV=production`, `MONGODB_URI` and a 32+ character `JWT_SECRET`.
+1. In Railway, choose **New Project > Deploy from GitHub repo** and pick this repo.
+2. In the same project, choose **New > Database > MongoDB**.
+3. Open the app service, go to **Variables**, and add:
+   - `MONGODB_URI` = `${{MongoDB.MONGO_URL}}` (this links to the database you just added)
+   - `JWT_SECRET` = 32+ random characters. Generate one with:
+     `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
+4. Go to **Settings > Networking** and click **Generate Domain**.
+5. Open that URL and put it at the top of this README.
+
+You do not need to set `PORT` or `NODE_ENV`. Railway sets `PORT`, and the Dockerfile sets `NODE_ENV=production`.
+
+**Using MongoDB Atlas instead:** skip step 2 and set `MONGODB_URI` to your Atlas connection string. In Atlas, allow access from anywhere (`0.0.0.0/0`), because Railway's outbound IP can change.
+
+**Fly.io** can also build from the `Dockerfile`. Set `MONGODB_URI` and `JWT_SECRET` as secrets.
 
 ## Project layout
 

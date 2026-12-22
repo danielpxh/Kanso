@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-22
+
+### Changed
+
+- Deploy target moved from Render to Railway. Railway builds from the `Dockerfile`.
+- README deploy steps now cover Railway with its MongoDB service, or MongoDB Atlas.
+
+### Added
+
+- `railway.json` with the start command, a `/api/health` health check and restart on failure.
+
+### Removed
+
+- `render.yaml` (Render blueprint).
+
 ## [1.0.0] - 2026-12-22
 
 First release.
@@ -30,5 +45,6 @@ First release.
 - Tests with Vitest, Supertest and socket.io-client against an in-memory MongoDB (31 tests).
 - Deploy files: Render blueprint, Dockerfile and GitHub Actions CI.
 
-[Unreleased]: https://github.com/danielpxh/Kanso/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/danielpxh/Kanso/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/danielpxh/Kanso/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/danielpxh/Kanso/releases/tag/v1.0.0

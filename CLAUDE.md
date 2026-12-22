@@ -10,7 +10,7 @@ Real-time project board. Express 5 + Mongoose + Socket.IO. Plain ES module clien
 
 ## Databases
 - Local: mongodb-memory-server, safe to wipe (`.data/`).
-- Production: MongoDB Atlas via `MONGODB_URI` on Render. Never run scripts against it without asking.
+- Production: MongoDB Atlas or the Railway MongoDB service, via `MONGODB_URI` on Railway. Never run scripts against it without asking.
 
 ## Conventions
 - Validate every body with a zod `strictObject` in the route file.
