@@ -2,7 +2,7 @@ import path from 'node:path';
 import express from 'express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import mongoose from 'mongoose';
 import { requireAuth } from './auth.js';
 import { apiNotFound, errorHandler, forbidden } from './http.js';

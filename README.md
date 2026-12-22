@@ -1,60 +1,171 @@
+<div align="center">
+
+<img src="public/favicon.svg" width="64" height="64" alt="Kanso logo" />
+
 # Kanso
 
-**Live demo:** https://YOUR-APP.up.railway.app  &nbsp;·&nbsp; **Demo video:** add a short screen recording here (drag `docs/demo.mp4` into a GitHub issue to get a link)
+**A real-time project board. Plan together, see it move live.**
 
-Kanso is a real-time project board. Sign up, create a board, add lists and cards, and invite teammates. Every change shows up live for everyone on the board. Open two browser windows and watch a card move in both.
+[![CI](https://github.com/danielpxh/Kanso/actions/workflows/ci.yml/badge.svg)](https://github.com/danielpxh/Kanso/actions/workflows/ci.yml)
+![Node](https://img.shields.io/badge/Node-22+-3ddc97?logo=nodedotjs&logoColor=white&labelColor=0a0a0b)
+![Express](https://img.shields.io/badge/Express-5-ededef?logo=express&logoColor=white&labelColor=0a0a0b)
+![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-3ddc97?logo=mongodb&logoColor=white&labelColor=0a0a0b)
+![Socket.IO](https://img.shields.io/badge/Socket.IO-live-ededef?logo=socketdotio&logoColor=white&labelColor=0a0a0b)
+![License](https://img.shields.io/badge/license-MIT-a0a0a8?labelColor=0a0a0b)
 
-Carbon black by default, with a light mode.
+[**Live demo**](https://YOUR-APP.up.railway.app) · [Quick start](#quick-start) · [API](#api) · [Deploy](#deploy-on-railway)
+
+<br />
+
+<img src="docs/board-dark.png" alt="Kanso board in dark mode, with four lists of cards and two people online" width="100%" />
+
+</div>
+
+<br />
+
+Kanso is a full-stack board app built with Express, MongoDB and Socket.IO. You sign up, create boards, add lists and cards, and invite teammates. Every change shows up instantly for everyone on the board.
+
+**Try it:** open the app in two browser windows, signed in as two different people. Move a card in one window and watch it move in the other.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="62%"><img src="docs/board-light.png" alt="Light mode with the live activity feed open" /></td>
+    <td width="38%"><img src="docs/card-dark.png" alt="Card details dialog" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Light mode with the live activity feed</sub></td>
+    <td align="center"><sub>Card details: priority, assignee, due date, labels</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/mobile-dark.png" alt="Kanso on a phone" width="260" /><br />
+  <sub>Works on phones, one list per screen</sub>
+</p>
 
 ## Features
 
-- **REST API** with input validation (zod) and correct status codes (201, 204, 400, 401, 403, 404, 409)
-- **Auth** with bcrypt password hashes and a JWT in an httpOnly, SameSite cookie
-- **Authorization**: only members can see a board. Only the owner can rename, delete or share it. Members can edit lists and cards.
-- **MongoDB with Mongoose**, with indexes for the common queries
-- **WebSockets (Socket.IO)** for live cards, lists, members, presence ("3 online") and an activity feed
-- **Drag and drop** for cards and lists, with fractional positions so a move updates one document
-- **Tests**: Vitest + Supertest + socket.io-client against an in-memory MongoDB
-- **Security**: Helmet (CSP), rate limits on sign in, same-origin checks for writes and sockets
-- **Deploy** on Railway with the included `railway.json` and `Dockerfile`
+**For users**
 
-## Run it locally
+- Boards with lists and cards, which you can drag and drop to reorder
+- Card details: description, priority, labels, due date and assignee
+- Share a board by email. Members edit cards. Only the owner manages the board.
+- Live updates, a "2 online" presence indicator, and an activity feed
+- Carbon-black dark mode by default, with a light mode
+- Layout that works from 375px phones to wide desktops
 
-You only need Node.js 22 or newer. No Docker and no database install.
+**Under the hood**
+
+| Area | What it does |
+| --- | --- |
+| REST API | Validates every request with zod and rejects unknown fields. Returns proper status codes: 201, 204, 400, 401, 403, 404, 409. |
+| Auth | Hashes passwords with bcrypt. Keeps the JWT in an httpOnly, SameSite=Lax cookie. |
+| Authorization | Lets only members see a board, and only the owner edit, share or delete it. Non-members get 404, so board ids don't leak. |
+| Database | MongoDB with Mongoose, with indexes on the main queries |
+| Real time | Socket.IO rooms per board. Membership is checked before a socket can join. |
+| Ordering | Fractional positions, so moving a card writes one document |
+| Security | Helmet with a strict CSP, rate limits on sign in, and same-origin checks for writes and sockets |
+| Tests | 31 tests with Vitest, Supertest and socket.io-client, run against an in-memory MongoDB |
+| CI/CD | GitHub Actions runs lint and tests. Railway builds from the Dockerfile. |
+
+## Tech stack
+
+| Layer | Tools |
+| --- | --- |
+| Server | Node.js 22, Express 5, Socket.IO 4, zod, jsonwebtoken, bcryptjs, Helmet |
+| Database | MongoDB (Atlas in production), Mongoose 9 |
+| Client | Plain HTML, CSS and ES modules. No framework and no build step. |
+| Testing | Vitest, Supertest, socket.io-client, mongodb-memory-server |
+| Tooling | ESLint, GitHub Actions, Docker, Railway |
+
+## Quick start
+
+You need **Node.js 22 or newer**. You don't need Docker or a database install.
 
 ```bash
+git clone https://github.com/danielpxh/Kanso.git
+cd Kanso
 npm install
 npm run dev
 ```
 
-Open http://localhost:3000. With no `MONGODB_URI` set, Kanso starts a local MongoDB for you (via `mongodb-memory-server`) and keeps the data in `.data/db`. The first start downloads the MongoDB binary, so it takes a minute.
+Open http://localhost:3000.
 
-To use your own database, copy `.env.example` to `.env` and set `MONGODB_URI`.
+With no `MONGODB_URI` set, Kanso starts a local MongoDB for you and keeps the data in `.data/db`. The first start downloads MongoDB, so it takes a minute.
 
-### Demo data
+To use your own database, copy `.env.example` to `.env` and fill it in:
 
-With the app running, open a second terminal and run:
+```bash
+MONGODB_URI=mongodb+srv://USER:PASSWORD@your-cluster.mongodb.net/kanso
+JWT_SECRET=at-least-32-random-characters
+```
+
+### Demo accounts
+
+With the app running locally, run this in a second terminal:
 
 ```bash
 npm run seed
 ```
 
-This creates two demo accounts (`ada@demo.kanso` and `grace@demo.kanso`, password `kanso-demo-pass`) and a shared board. Sign in as Ada in one window and as Grace in a private window, then move cards and watch both update. The script only talks to localhost.
+This adds two accounts and a shared board:
 
-## Scripts
+| Email | Password |
+| --- | --- |
+| `ada@demo.kanso` | `kanso-demo-pass` |
+| `grace@demo.kanso` | `kanso-demo-pass` |
+
+Sign in as Ada in one window and as Grace in a private window. The script only talks to localhost.
+
+### Scripts
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Start with auto reload on file changes |
+| `npm run dev` | Start and reload on file changes |
 | `npm start` | Start the server |
 | `npm test` | Run all tests |
 | `npm run lint` | Lint server, client and tests |
 | `npm run check` | Lint, then test |
-| `npm run seed` | Add demo accounts and a board to the running local app |
+| `npm run seed` | Add demo accounts and a board to the local app |
+
+## Deploy on Railway
+
+Railway builds the app from the `Dockerfile`. `railway.json` sets the start command, the `/api/health` check and restart on failure.
+
+**1. Database (MongoDB Atlas, free tier)**
+
+1. Create a free cluster and a database user.
+2. Under **Network Access**, allow `0.0.0.0/0`, because Railway's outbound IP can change.
+3. Under **Connect > Drivers**, copy the connection string. Add `/kanso` after `.mongodb.net` so the data goes into a database named `kanso`.
+
+**2. App**
+
+1. In Railway, choose **New Project > Deploy from GitHub repo** and pick this repo. Leave **Root Directory** empty.
+2. In the service's **Variables**, add:
+
+   | Name | Value |
+   | --- | --- |
+   | `MONGODB_URI` | Your Atlas connection string |
+   | `JWT_SECRET` | 32+ random characters |
+   | `PORT` | `3000` |
+
+   Generate a secret with:
+   `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
+3. Go to **Settings > Networking > Generate Domain** and enter port `3000`.
+4. Open the URL and check `/api/health` returns `{"ok":true}`.
+
+You can use Railway's own MongoDB instead of Atlas. Add **New > Database > MongoDB** to the project and set `MONGODB_URI` to `${{MongoDB.MONGO_URL}}`.
 
 ## API
 
-All routes are under `/api`. Bodies are JSON. Unknown fields are rejected.
+All routes are under `/api` and use JSON. Unknown fields are rejected.
+
+<details>
+<summary><b>Routes</b></summary>
+
+<br />
 
 | Method | Route | Who | Notes |
 | --- | --- | --- | --- |
@@ -66,66 +177,59 @@ All routes are under `/api`. Bodies are JSON. Unknown fields are rejected.
 | POST | `/boards` | signed in | `{ title, description?, color? }` → 201, starts with 4 lists |
 | GET | `/boards/:id` | member | Board, members, lists and cards |
 | PATCH | `/boards/:id` | owner | `{ title?, description?, color? }` |
-| DELETE | `/boards/:id` | owner | Deletes lists, cards and activity too → 204 |
+| DELETE | `/boards/:id` | owner | Also deletes lists, cards and activity → 204 |
 | GET | `/boards/:id/activity` | member | Latest 50 events |
-| POST | `/boards/:id/members` | owner | `{ email }` → 201, 404 if no account, 409 if already a member |
+| POST | `/boards/:id/members` | owner | `{ email }` → 201. 404 if no account, 409 if already a member. |
 | DELETE | `/boards/:id/members/:userId` | owner, or the member leaving | → 204 |
 | POST | `/boards/:id/lists` | member | `{ title }` → 201 |
 | PATCH | `/lists/:id` | member | `{ title?, index? }` |
-| DELETE | `/lists/:id` | member | Deletes its cards too → 204 |
+| DELETE | `/lists/:id` | member | Also deletes its cards → 204 |
 | POST | `/lists/:id/cards` | member | `{ title, description?, priority?, labels?, dueDate?, assigneeId? }` → 201 |
 | PATCH | `/cards/:id` | member | Any card field |
 | POST | `/cards/:id/move` | member | `{ listId, index }` |
 | DELETE | `/cards/:id` | member | → 204 |
 | GET | `/health` | anyone | 200 when the database is connected |
 
-Non-members get **404** for a board, not 403, so board ids do not leak.
+</details>
 
-### Socket events
+<details>
+<summary><b>Socket events</b></summary>
 
-The client connects with its session cookie and sends `board:join` with a board id. The server checks membership before joining the room. Events sent to the room:
+<br />
 
-`presence`, `board:updated`, `board:deleted`, `board:refresh`, `member:added`, `member:removed`, `list:created`, `list:updated`, `list:deleted`, `card:created`, `card:updated`, `card:moved`, `card:deleted`, `activity:new`.
+The client connects with its session cookie and sends `board:join` with a board id. The server checks membership before the socket joins the room.
 
-Each user also has a private room that receives `boards:changed` when they are invited, removed, or a board they are on changes.
+Events sent to the board room: `presence`, `board:updated`, `board:deleted`, `board:refresh`, `member:added`, `member:removed`, `list:created`, `list:updated`, `list:deleted`, `card:created`, `card:updated`, `card:moved`, `card:deleted`, `activity:new`.
 
-## Deploy on Railway
+Each user also has a private room. It receives `boards:changed` when they are invited or removed, or when a board they are on changes.
 
-Railway builds the app from the `Dockerfile`. `railway.json` sets the start command, the health check (`/api/health`) and restarts on failure.
+</details>
 
-1. In Railway, choose **New Project > Deploy from GitHub repo** and pick this repo.
-2. In the same project, choose **New > Database > MongoDB**.
-3. Open the app service, go to **Variables**, and add:
-   - `MONGODB_URI` = `${{MongoDB.MONGO_URL}}` (this links to the database you just added)
-   - `JWT_SECRET` = 32+ random characters. Generate one with:
-     `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
-4. Go to **Settings > Networking** and click **Generate Domain**.
-5. Open that URL and put it at the top of this README.
-
-You do not need to set `PORT` or `NODE_ENV`. Railway sets `PORT`, and the Dockerfile sets `NODE_ENV=production`.
-
-**Using MongoDB Atlas instead:** skip step 2 and set `MONGODB_URI` to your Atlas connection string. In Atlas, allow access from anywhere (`0.0.0.0/0`), because Railway's outbound IP can change.
-
-**Fly.io** can also build from the `Dockerfile`. Set `MONGODB_URI` and `JWT_SECRET` as secrets.
-
-## Project layout
+## Project structure
 
 ```
 src/
-  index.js        start the server
-  server.js       HTTP + Socket.IO wiring
+  index.js        Starts the server
+  server.js       Wires HTTP and Socket.IO together
   app.js          Express app, security middleware, routes
-  realtime.js     socket auth, rooms, presence
-  routes/         auth, boards (+ members, lists), lists (+ cards), cards
-  services.js     access checks, positions, activity log
+  realtime.js     Socket auth, rooms, presence
+  routes/         auth, boards, lists, cards
+  services.js     Access checks, positions, activity log
   models.js       Mongoose schemas
-  serialize.js    response shapes (no password hashes ever)
-public/           the web client (plain ES modules, no build step)
+  serialize.js    Response shapes (password hashes never leave the server)
+public/           Web client (ES modules, no build step)
 tests/            Vitest + Supertest + socket.io-client
+scripts/seed.js   Demo data for local use
 ```
 
-## Design notes
+## Design decisions
 
-- **Ordering.** Cards and lists store a number `position`. A move picks the midpoint between its new neighbours, so it writes one document. If the gap gets too small, the list is renumbered and clients are told to refresh.
-- **Sessions.** The JWT lives in an httpOnly cookie, so page scripts cannot read it. SameSite=Lax plus an Origin check on writes and sockets guards against cross-site requests.
-- **Live updates.** The REST route that changes data also broadcasts the change. Clients apply events by id, so their own echo is harmless.
+- **One write per move.** Cards and lists store a number `position`. A move takes the midpoint between the new neighbours. If two neighbours get too close, the list is renumbered and clients are told to reload it.
+- **The API is the source of truth.** Each REST route that changes data also broadcasts the change to the board's room. Clients apply events by id, so receiving their own change back does nothing.
+- **Sessions scripts can't read.** The JWT lives in an httpOnly cookie. SameSite=Lax plus an Origin check on writes and socket handshakes blocks cross-site requests.
+- **404, not 403, for strangers.** Someone who isn't on a board can't tell whether it exists.
+- **No framework on the client.** About 1,800 lines of plain JavaScript. All text is set with `textContent`, so user input can't inject HTML.
+
+## License
+
+[MIT](LICENSE)

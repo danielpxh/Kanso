@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- README redesigned: header with badges, real screenshots (dark, light, card dialog, phone), feature and stack tables, and step-by-step Railway + MongoDB Atlas deploy.
+- Use the named `rateLimit` export from express-rate-limit (removes a deprecation warning).
+
+### Added
+
+- MIT `LICENSE` file.
+- Screenshots in `docs/`.
+
 ## [1.0.1] - 2026-12-22
 
 ### Changed
