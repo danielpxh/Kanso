@@ -51,6 +51,13 @@ Kanso is a full-stack board app built with Express, MongoDB and Socket.IO. You s
 
 - Boards with lists and cards, which you can drag and drop to reorder
 - Card details: description, priority, labels, due date and assignee
+- Checklists with progress on the card, comments with @mentions, and file uploads with image previews (Cloudinary)
+- My Tasks: every card assigned to you across boards, grouped by Overdue, Today, This Week and Later
+- Search and filter a board by text, assignee, priority, label and due date
+- In-app notifications when someone assigns you, mentions you or adds you to a board
+- Board templates (Kanban, Sprint, Bug Tracker, Content Calendar, Hiring, Blank)
+- Archive and restore cards and boards
+- Keyboard shortcuts: `/` search, `n` new card, arrow keys to move between cards, `?` for the full list
 - Share a board by email. Members edit cards. Only the owner manages the board.
 - Sign in with email and password, Google, GitHub or company SSO (OpenID Connect)
 - Account settings: change your display name and password
@@ -69,7 +76,8 @@ Kanso is a full-stack board app built with Express, MongoDB and Socket.IO. You s
 | Real time | Socket.IO rooms per board. Membership is checked before a socket can join. |
 | Ordering | Fractional positions, so moving a card writes one document |
 | Security | Helmet with a strict CSP, rate limits on sign in, and same-origin checks for writes and sockets |
-| Tests | 52 tests with Vitest, Supertest and socket.io-client, run against an in-memory MongoDB |
+| Uploads | The browser uploads straight to Cloudinary with a one-time signature from the server. The server checks Cloudinary's signature on the result and builds file URLs itself. |
+| Tests | 69 tests with Vitest, Supertest and socket.io-client, run against an in-memory MongoDB |
 | CI/CD | GitHub Actions runs lint and tests. Railway builds from the Dockerfile. |
 
 ## Tech stack
@@ -170,6 +178,10 @@ Each button appears only when its variables are set. First add `APP_URL` with yo
 
 If someone signs in with a provider using the same verified email as an existing account, both sign-in methods lead to that one account.
 
+**4. File uploads (optional)**
+
+Create a free [Cloudinary](https://cloudinary.com) account. On the dashboard, copy the **API environment variable** and add it as `CLOUDINARY_URL` (it looks like `cloudinary://<key>:<secret>@<cloud name>`). Without it, the Files section is hidden and everything else works.
+
 You can use Railway's own MongoDB instead of Atlas. Add **New > Database > MongoDB** to the project and set `MONGODB_URI` to `${{MongoDB.MONGO_URL}}`.
 
 ## API
@@ -190,10 +202,12 @@ All routes are under `/api` and use JSON. Unknown fields are rejected.
 | PATCH | `/auth/me` | signed in | `{ name }`, sends `member:updated` to your boards |
 | PUT | `/auth/me/password` | signed in | `{ currentPassword?, newPassword }`, current is needed if you have one |
 | GET | `/boards` | signed in | Boards you are a member of |
-| POST | `/boards` | signed in | `{ title, description?, color? }` → 201, starts with 4 lists |
-| GET | `/boards/:id` | member | Board, members, lists and cards |
-| PATCH | `/boards/:id` | owner | `{ title?, description?, color? }` |
-| DELETE | `/boards/:id` | owner | Also deletes lists, cards and activity → 204 |
+| GET | `/boards/templates` | signed in | Board templates and their lists |
+| POST | `/boards` | signed in | `{ title, description?, color?, template? }` → 201, starts with the template's lists |
+| GET | `/boards/:id` | member | Board, members, lists and open cards |
+| PATCH | `/boards/:id` | owner | `{ title?, description?, color?, archived? }` |
+| DELETE | `/boards/:id` | owner | Also deletes lists, cards, comments, files and activity → 204 |
+| GET | `/boards/:id/archived` | member | Archived cards |
 | GET | `/boards/:id/activity` | member | Latest 50 events |
 | POST | `/boards/:id/members` | owner | `{ email }` → 201. 404 if no account, 409 if already a member. |
 | DELETE | `/boards/:id/members/:userId` | owner, or the member leaving | → 204 |
@@ -201,9 +215,21 @@ All routes are under `/api` and use JSON. Unknown fields are rejected.
 | PATCH | `/lists/:id` | member | `{ title?, index? }` |
 | DELETE | `/lists/:id` | member | Also deletes its cards → 204 |
 | POST | `/lists/:id/cards` | member | `{ title, description?, priority?, labels?, dueDate?, assigneeId? }` → 201 |
-| PATCH | `/cards/:id` | member | Any card field |
+| PATCH | `/cards/:id` | member | Any card field, or `{ archived }` |
 | POST | `/cards/:id/move` | member | `{ listId, index }` |
-| DELETE | `/cards/:id` | member | → 204 |
+| DELETE | `/cards/:id` | member | Also deletes its comments and files → 204 |
+| POST | `/cards/:id/checklist` | member | `{ text }` → 201, up to 50 items |
+| PATCH | `/cards/:id/checklist/:itemId` | member | `{ text?, done? }` |
+| DELETE | `/cards/:id/checklist/:itemId` | member | Removes the item |
+| GET | `/cards/:id/comments` | member | Comments, oldest first |
+| POST | `/cards/:id/comments` | member | `{ body }` → 201. `@Full Name` notifies that member. |
+| DELETE | `/comments/:id` | author or board owner | → 204 |
+| POST | `/cards/:id/attachments/sign` | member | `{ filename, resourceType }` → upload URL and signed fields. 503 if uploads are off. |
+| POST | `/cards/:id/attachments` | member | Cloudinary's upload result → 201 after its signature is checked. Up to 20 files, 10 MB each. |
+| DELETE | `/cards/:id/attachments/:fileId` | member | Also deletes the file from Cloudinary |
+| GET | `/me/tasks` | signed in | Open cards assigned to you, soonest due first |
+| GET | `/me/notifications` | signed in | Latest 30 and the unread count |
+| POST | `/me/notifications/read` | signed in | `{ ids? }`, all when left out |
 | GET | `/health` | anyone | 200 when the database is connected |
 
 </details>
@@ -215,9 +241,9 @@ All routes are under `/api` and use JSON. Unknown fields are rejected.
 
 The client connects with its session cookie and sends `board:join` with a board id. The server checks membership before the socket joins the room.
 
-Events sent to the board room: `presence`, `board:updated`, `board:deleted`, `board:refresh`, `member:added`, `member:updated`, `member:removed`, `list:created`, `list:updated`, `list:deleted`, `card:created`, `card:updated`, `card:moved`, `card:deleted`, `activity:new`.
+Events sent to the board room: `presence`, `board:updated`, `board:deleted`, `board:refresh`, `member:added`, `member:updated`, `member:removed`, `list:created`, `list:updated`, `list:deleted`, `card:created`, `card:updated`, `card:moved`, `card:deleted`, `comment:created`, `comment:deleted`, `activity:new`.
 
-Each user also has a private room. It receives `boards:changed` when they are invited or removed, or when a board they are on changes.
+Each user also has a private room. It receives `boards:changed` when they are invited or removed, or when a board they are on changes, plus `notification:new` and `notification:read`.
 
 </details>
 

@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Buttons, headings, labels and status badges use Title Case, for example "Save Changes" and "Not Set Up". Badges no longer show in all caps. New boards start with an "In Progress" list.
 - Tab title is now just "Kanso", and the logo text uses a capital K.
 - README redesigned: header with badges, real screenshots (dark, light, card dialog, phone), feature and stack tables, and step-by-step Railway + MongoDB Atlas deploy.
 - Use the named `rateLimit` export from express-rate-limit (removes a deprecation warning).
@@ -16,9 +17,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - Error messages inside dialogs now show in red instead of grey.
+- Browsers now check for new app files on every visit, so updates (like the "Kanso" name) show up right away instead of after an hour.
 
 ### Added
 
+- My Tasks: one page with every open card assigned to you, across all boards, grouped by due date. Each task links straight to its card.
+- Board search and filters by text, assignee, priority, label and due date.
+- Checklists on cards, with progress shown on the card.
+- Comments on cards. Type @ to mention a board member.
+- Notifications for assignments, @mentions and board invites, with a bell in the sidebar. They arrive live.
+- Board templates: Simple Kanban, Sprint, Bug Tracker, Content Calendar, Hiring and Blank.
+- Archive cards and boards, and restore them later.
+- File uploads on cards through Cloudinary, with image previews. Set `CLOUDINARY_URL` to turn it on.
+- Keyboard shortcuts: `/` search, `n` new card, arrow keys and Enter to open cards, `g` then `h` or `t` to switch pages, `?` for help.
 - Sign in with Google, GitHub or any OpenID Connect SSO provider. Uses the authorization code flow with PKCE. Each button shows up only when its client id and secret are set. A provider account links to an existing account with the same verified email.
 - Show or hide the password while typing.
 - Account settings: click your name in the sidebar to change your display name (others see it live), change your password, or add one if you signed up with Google, GitHub or SSO. It also shows which sign-in methods are connected.

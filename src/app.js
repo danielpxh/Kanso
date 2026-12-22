@@ -12,12 +12,17 @@ import { oauthRoutes } from './routes/oauth.js';
 import { boardRoutes } from './routes/boards.js';
 import { listRoutes } from './routes/lists.js';
 import { cardRoutes } from './routes/cards.js';
+import { commentRoutes } from './routes/comments.js';
+import { meRoutes } from './routes/me.js';
+import { setCloudName } from './serialize.js';
 
 const publicDir = path.join(import.meta.dirname, '..', 'public');
 
 export function createApp(config) {
   const app = express();
   app.locals.realtime = noopRealtime;
+  app.locals.config = config;
+  setCloudName(config.cloudinary?.cloudName);
   app.disable('x-powered-by');
   if (config.isProduction) app.set('trust proxy', 1);
 
@@ -27,6 +32,9 @@ export function createApp(config) {
         directives: {
           // Local http (not localhost) would break if requests were forced to https.
           upgradeInsecureRequests: config.isProduction ? [] : null,
+          // File attachments: uploads go straight to Cloudinary, previews load from its CDN.
+          connectSrc: ["'self'", 'https://api.cloudinary.com'],
+          imgSrc: ["'self'", 'data:', 'https://res.cloudinary.com'],
         },
       },
       strictTransportSecurity: config.isProduction,
@@ -66,9 +74,13 @@ export function createApp(config) {
   app.use('/api/boards', auth, boardRoutes());
   app.use('/api/lists', auth, listRoutes());
   app.use('/api/cards', auth, cardRoutes());
+  app.use('/api/comments', auth, commentRoutes());
+  app.use('/api/me', auth, meRoutes());
   app.use('/api', apiNotFound);
 
-  app.use(express.static(publicDir, { maxAge: config.isProduction ? '1h' : 0 }));
+  // No build step means no hashed file names, so browsers must check for a new
+  // version on every load. Unchanged files still come back as a quick 304.
+  app.use(express.static(publicDir, { setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
   app.use(errorHandler);
   return app;
 }

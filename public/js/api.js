@@ -59,4 +59,22 @@ export const api = {
   updateCard: (id, body) => patch(`/api/cards/${id}`, body),
   moveCard: (id, listId, index) => post(`/api/cards/${id}/move`, { listId, index }),
   deleteCard: (id) => del(`/api/cards/${id}`),
+
+  templates: () => get('/api/boards/templates'),
+  archivedCards: (boardId) => get(`/api/boards/${boardId}/archived`),
+  tasks: () => get('/api/me/tasks'),
+  notifications: () => get('/api/me/notifications'),
+  markRead: (ids) => post('/api/me/notifications/read', ids ? { ids } : {}),
+
+  addItem: (cardId, text) => post(`/api/cards/${cardId}/checklist`, { text }),
+  updateItem: (cardId, itemId, body) => patch(`/api/cards/${cardId}/checklist/${itemId}`, body),
+  deleteItem: (cardId, itemId) => request('DELETE', `/api/cards/${cardId}/checklist/${itemId}`),
+
+  comments: (cardId) => get(`/api/cards/${cardId}/comments`),
+  addComment: (cardId, body) => post(`/api/cards/${cardId}/comments`, { body }),
+  deleteComment: (id) => del(`/api/comments/${id}`),
+
+  signUpload: (cardId, body) => post(`/api/cards/${cardId}/attachments/sign`, body),
+  addAttachment: (cardId, body) => post(`/api/cards/${cardId}/attachments`, body),
+  deleteAttachment: (cardId, id) => request('DELETE', `/api/cards/${cardId}/attachments/${id}`),
 };

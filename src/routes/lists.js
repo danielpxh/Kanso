@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { Card, List, LABELS, PRIORITIES } from '../models.js';
 import { badRequest, objectId, validIds, validate } from '../http.js';
-import { loadList, logActivity, placeAt, touchBoard } from '../services.js';
+import { ACTIVE, cleanUpCards, loadList, logActivity, notify, placeAt, touchBoard } from '../services.js';
 import { toCard, toList } from '../serialize.js';
 
 const updateListSchema = z
@@ -73,6 +73,7 @@ export function listRoutes() {
 
   router.delete('/:listId', validIds('listId'), async (req, res) => {
     const { list, board } = await loadList(req.params.listId, req.user);
+    await cleanUpCards(req.app.locals.config, { list: list._id });
     await List.deleteOne({ _id: list._id });
     await Card.deleteMany({ list: list._id });
     rt(req).toBoard(board._id, 'list:deleted', { id: String(list._id), boardId: String(board._id) });
@@ -85,7 +86,7 @@ export function listRoutes() {
     const { list, board } = await loadList(req.params.listId, req.user);
     const { assigneeId, ...fields } = req.body;
     checkAssignee(board, assigneeId);
-    const { position } = await placeAt(Card, { list: list._id });
+    const { position } = await placeAt(Card, { list: list._id, ...ACTIVE });
     const card = await Card.create({
       ...fields,
       assignee: assigneeId ?? null,
@@ -98,6 +99,7 @@ export function listRoutes() {
     rt(req).toBoard(board._id, 'card:created', dto);
     await touchBoard(board._id);
     await logActivity(rt(req), board._id, req.user, `added “${card.title}” to ${list.title}`);
+    if (assigneeId) await notify(rt(req), { userId: assigneeId, actor: req.user, type: 'assigned', board, card });
     res.status(201).json({ card: dto });
   });
 

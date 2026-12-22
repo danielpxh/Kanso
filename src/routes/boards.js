@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { Activity, BOARD_COLORS, Board, Card, List, User } from '../models.js';
+import { Activity, BOARD_COLORS, Board, Card, Comment, List, Notification, User } from '../models.js';
 import { badRequest, conflict, forbidden, notFound, validIds, validate } from '../http.js';
-import { isOwner, loadBoard, logActivity, placeAt, touchBoard } from '../services.js';
+import { ACTIVE, cleanUpCards, isOwner, loadBoard, logActivity, notify, placeAt, touchBoard } from '../services.js';
+import { TEMPLATES, TEMPLATE_IDS } from '../templates.js';
 import { toActivity, toBoardSummary, toCard, toList, toUser } from '../serialize.js';
 
 const title = z.string().trim().min(1, 'Title is required.').max(80);
@@ -13,10 +14,11 @@ const createBoardSchema = z.strictObject({
   title,
   description: description.optional(),
   color: color.optional(),
+  template: z.enum(TEMPLATE_IDS).default('kanban'),
 });
 
 const updateBoardSchema = z
-  .strictObject({ title: title.optional(), description: description.optional(), color: color.optional() })
+  .strictObject({ title: title.optional(), description: description.optional(), color: color.optional(), archived: z.boolean().optional() })
   .refine((v) => Object.keys(v).length > 0, 'Send at least one field to update.');
 
 const addMemberSchema = z.strictObject({
@@ -42,7 +44,7 @@ export function boardRoutes() {
       .lean();
     const ids = boards.map((b) => b._id);
     const [cardCounts, listCounts] = await Promise.all([
-      Card.aggregate([{ $match: { board: { $in: ids } } }, { $group: { _id: '$board', n: { $sum: 1 } } }]),
+      Card.aggregate([{ $match: { board: { $in: ids }, ...ACTIVE } }, { $group: { _id: '$board', n: { $sum: 1 } } }]),
       List.aggregate([{ $match: { board: { $in: ids } } }, { $group: { _id: '$board', n: { $sum: 1 } } }]),
     ]);
     const count = (rows, id) => rows.find((r) => String(r._id) === String(id))?.n ?? 0;
@@ -58,12 +60,16 @@ export function boardRoutes() {
     });
   });
 
+  router.get('/templates', (_req, res) => {
+    res.json({ templates: TEMPLATES.map(({ id, name, description, lists }) => ({ id, name, description, lists })) });
+  });
+
   router.post('/', validate(createBoardSchema), async (req, res) => {
-    const board = await Board.create({ ...req.body, owner: req.user._id, members: [req.user._id] });
-    // Start every board with a simple flow so it is useful right away.
-    await List.insertMany(
-      ['Backlog', 'In progress', 'Review', 'Done'].map((t, i) => ({ board: board._id, title: t, position: (i + 1) * 1024 })),
-    );
+    const { template, ...fields } = req.body;
+    const board = await Board.create({ ...fields, owner: req.user._id, members: [req.user._id] });
+    // Start with the template's lists so the board is useful right away.
+    const lists = TEMPLATES.find((t) => t.id === template).lists;
+    if (lists.length) await List.insertMany(lists.map((t, i) => ({ board: board._id, title: t, position: (i + 1) * 1024 })));
     await logActivity(rt(req), board._id, req.user, `created the board “${board.title}”`);
     notifyMembers(req, board);
     res.status(201).json({ board: toBoardSummary(board, { isOwner: true }) });
@@ -74,7 +80,7 @@ export function boardRoutes() {
     const [members, lists, cards] = await Promise.all([
       User.find({ _id: { $in: board.members } }).select('name email').lean(),
       List.find({ board: board._id }).sort({ position: 1, _id: 1 }).lean(),
-      Card.find({ board: board._id }).sort({ position: 1, _id: 1 }).lean(),
+      Card.find({ board: board._id, ...ACTIVE }).sort({ position: 1, _id: 1 }).lean(),
     ]);
     res.json({
       board: toBoardSummary(board, { isOwner: isOwner(board, req.user._id) }),
@@ -86,21 +92,29 @@ export function boardRoutes() {
 
   router.patch('/:boardId', validIds('boardId'), validate(updateBoardSchema), async (req, res) => {
     const board = await loadBoard(req.params.boardId, req.user, { ownerOnly: true });
-    const renamed = req.body.title && req.body.title !== board.title;
-    Object.assign(board, req.body);
+    const { archived, ...fields } = req.body;
+    const renamed = fields.title && fields.title !== board.title;
+    const archiveChange = archived !== undefined && archived !== Boolean(board.archivedAt);
+    Object.assign(board, fields);
+    if (archiveChange) board.archivedAt = archived ? new Date() : null;
     await board.save();
     const summary = toBoardSummary(board, { isOwner: true });
     rt(req).toBoard(board._id, 'board:updated', summary);
     notifyMembers(req, board);
-    await logActivity(rt(req), board._id, req.user, renamed ? `renamed the board to “${board.title}”` : 'updated board details');
+    let text = renamed ? `renamed the board to “${board.title}”` : 'updated board details';
+    if (archiveChange) text = archived ? 'archived the board' : 'restored the board';
+    await logActivity(rt(req), board._id, req.user, text);
     res.json({ board: summary });
   });
 
   router.delete('/:boardId', validIds('boardId'), async (req, res) => {
     const board = await loadBoard(req.params.boardId, req.user, { ownerOnly: true });
+    await cleanUpCards(req.app.locals.config, { board: board._id });
     // Remove the board first so it is unreachable even if a cleanup step below fails.
     await Board.deleteOne({ _id: board._id });
     await Promise.all([
+      Comment.deleteMany({ board: board._id }),
+      Notification.deleteMany({ board: board._id }),
       List.deleteMany({ board: board._id }),
       Card.deleteMany({ board: board._id }),
       Activity.deleteMany({ board: board._id }),
@@ -109,6 +123,13 @@ export function boardRoutes() {
     await rt(req).closeBoard(String(board._id));
     notifyMembers(req, board);
     res.status(204).end();
+  });
+
+  // Archived cards, newest first, so they can be restored.
+  router.get('/:boardId/archived', validIds('boardId'), async (req, res) => {
+    const board = await loadBoard(req.params.boardId, req.user);
+    const cards = await Card.find({ board: board._id, archivedAt: { $ne: null } }).sort({ archivedAt: -1 }).limit(200).lean();
+    res.json({ cards: cards.map(toCard) });
   });
 
   router.get('/:boardId/activity', validIds('boardId'), async (req, res) => {
@@ -135,6 +156,7 @@ export function boardRoutes() {
     rt(req).toBoard(board._id, 'member:added', { boardId: String(board._id), member });
     rt(req).toUser(user._id, 'boards:changed', { boardId: String(board._id) });
     await logActivity(rt(req), board._id, req.user, `added ${user.name} to the board`);
+    await notify(rt(req), { userId: user._id, actor: req.user, type: 'added', board });
     res.status(201).json({ member });
   });
 
@@ -149,6 +171,7 @@ export function boardRoutes() {
     const target = await User.findById(targetId).select('name').lean();
     await Board.updateOne({ _id: board._id }, { $pull: { members: board.members.find((m) => String(m) === targetId) } });
     await Card.updateMany({ board: board._id, assignee: targetId }, { $set: { assignee: null } });
+    await Notification.deleteMany({ board: board._id, user: targetId });
 
     rt(req).toBoard(board._id, 'member:removed', { boardId: String(board._id), userId: targetId });
     await rt(req).removeUserFromBoard(board._id, targetId);

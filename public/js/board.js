@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { attachmentsSection, checklistSection, commentsSection } from './card-extras.js';
 import { avatar, avatarStack, confirmModal, h, icon, openModal, promptModal, timeAgo, toast } from './dom.js';
 
 const LABELS = ['green', 'yellow', 'orange', 'red', 'purple', 'blue'];
@@ -113,8 +114,13 @@ export class BoardView {
     this.modal = null; // open card modal
     this.membersModal = null;
     this.destroyed = false;
+    this.kind = 'board';
+    this.initialCardId = ctx.initialCardId ?? null;
+    this.uploads = Boolean(ctx.uploads);
+    // Filters only change what is shown. Positions always use every card.
+    this.filters = { q: '', assignee: '', priority: '', due: '', labels: new Set() };
 
-    this.root.replaceChildren(h('div', { class: 'boot' }, h('div', { class: 'spinner', 'aria-label': 'Loading board' })));
+    this.root.replaceChildren(h('div', { class: 'boot' }, h('div', { class: 'spinner', 'aria-label': 'Loading Board' })));
     this.load(true);
   }
 
@@ -130,9 +136,13 @@ export class BoardView {
       this.cards = new Map(data.cards.map((c) => [c.id, c]));
       this.activity = activity;
       this.join();
-      if (first) this.render();
-      else {
+      if (first) {
+        this.render();
+        if (this.initialCardId) this.focusCard(this.initialCardId);
+      } else {
         this.renderHeader();
+        this.renderBanner();
+        this.renderFilters();
         this.scheduleRender();
         this.renderDrawer();
         this.modal?.refill();
@@ -143,6 +153,18 @@ export class BoardView {
       else if (err.status !== 401) toast(err.message, 'error');
       if (err.status !== 401) this.ctx.goHome();
     }
+  }
+
+  /** Opens a card from a link like #/b/<board>/c/<card>, then tidies the address. */
+  focusCard(cardId) {
+    this.initialCardId = null;
+    history.replaceState(null, '', `#/b/${this.id}`);
+    if (!this.board) {
+      this.initialCardId = cardId; // still loading; open it once the board arrives
+      return;
+    }
+    if (this.cards.has(cardId)) this.openCard(cardId);
+    else toast('That card was archived or deleted.');
   }
 
   join() {
@@ -171,6 +193,35 @@ export class BoardView {
     document.querySelector('.popover')?.remove();
   }
 
+  get filtering() {
+    const f = this.filters;
+    return Boolean(f.q.trim() || f.assignee || f.priority || f.due || f.labels.size);
+  }
+
+  matches(card) {
+    const f = this.filters;
+    const q = f.q.trim().toLowerCase();
+    if (q && !`${card.title}\n${card.description}`.toLowerCase().includes(q)) return false;
+    if (f.assignee === 'me' && card.assigneeId !== this.me.id) return false;
+    if (f.assignee === 'none' && card.assigneeId) return false;
+    if (f.assignee && !['me', 'none'].includes(f.assignee) && card.assigneeId !== f.assignee) return false;
+    if (f.priority && card.priority !== f.priority) return false;
+    if (f.labels.size && !card.labels.some((l) => f.labels.has(l))) return false;
+    if (f.due) {
+      const due = dueInfo(card.dueDate);
+      if (f.due === 'none' && due) return false;
+      if (f.due === 'overdue' && due?.state !== 'overdue') return false;
+      if (f.due === 'week' && !(due && due.key >= localDateKey() && due.key <= localDateKey(new Date(Date.now() + 7 * 86400000)))) return false;
+    }
+    return true;
+  }
+
+  /** What a column shows: every card, or only matches while filtering. */
+  visibleIn(listId) {
+    const all = this.cardsIn(listId);
+    return this.filtering ? all.filter((c) => this.matches(c)) : all;
+  }
+
   cardsIn(listId) {
     const out = [];
     for (const c of this.cards.values()) if (c.listId === listId) out.push(c);
@@ -194,7 +245,9 @@ export class BoardView {
   }
 
   upsertCard(card) {
-    this.cards.set(card.id, { ...this.cards.get(card.id), ...card });
+    // Archived cards leave the board view until restored.
+    if (card.archived) this.cards.delete(card.id);
+    else this.cards.set(card.id, { ...this.cards.get(card.id), ...card });
   }
 
   upsertList(list) {
@@ -219,6 +272,7 @@ export class BoardView {
         if (p.id !== this.id) return;
         this.board = { ...this.board, ...p, isOwner: this.board.isOwner };
         this.renderHeader();
+        this.renderBanner();
         break;
       case 'board:deleted':
         if (p.id !== this.id) return;
@@ -232,6 +286,7 @@ export class BoardView {
         if (!forThisBoard || this.member(p.member.id)) return;
         this.members.push(p.member);
         this.renderHeader();
+        this.renderFilters();
         this.membersModal?.render();
         this.modal?.renderAssignees();
         break;
@@ -241,6 +296,7 @@ export class BoardView {
         if (!m) return;
         Object.assign(m, p.member);
         this.renderHeader();
+        this.renderFilters();
         this.membersModal?.render();
         this.modal?.renderAssignees();
         this.scheduleRender();
@@ -254,6 +310,8 @@ export class BoardView {
           return;
         }
         this.members = this.members.filter((m) => m.id !== p.userId);
+        if (this.filters.assignee === p.userId) this.filters.assignee = '';
+        this.renderFilters();
         for (const c of this.cards.values()) if (c.assigneeId === p.userId) c.assigneeId = null;
         this.renderHeader();
         this.membersModal?.render();
@@ -277,10 +335,24 @@ export class BoardView {
         } else this.modal?.renderLists();
         this.scheduleRender();
         break;
+      case 'comment:created':
+      case 'comment:deleted':
+        if (forThisBoard && this.modal?.id === p.cardId) this.modal.onComment?.(event, p);
+        break;
       case 'card:created':
       case 'card:updated':
       case 'card:moved':
         if (!forThisBoard) return;
+        if (p.archived) {
+          if (!this.cards.has(p.id)) return;
+          this.cards.delete(p.id);
+          if (this.modal?.id === p.id) {
+            this.modal.close();
+            if (!this.isMine(p.id)) toast('Someone archived this card.');
+          }
+          this.scheduleRender();
+          return;
+        }
         this.upsertCard(p);
         if (!this.isMine(p.id)) this.flashCard(p.id);
         if (this.modal?.id === p.id) this.modal.refill();
@@ -306,6 +378,39 @@ export class BoardView {
     }
   }
 
+  /* ---------------- Keyboard ---------------- */
+
+  /** Board shortcuts. Returns true when the key was used. */
+  handleKey(e) {
+    if (!this.el) return false;
+    if (e.key === '/') {
+      this.el.search.focus();
+      this.el.search.select();
+      return true;
+    }
+    const current = document.activeElement?.closest?.('.card');
+    if (e.key.toLowerCase() === 'n') {
+      const listId = current?.closest('.cards')?.dataset.listId ?? this.sortedLists()[0]?.id;
+      if (!listId) return false;
+      this.openComposer(listId);
+      return true;
+    }
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return false;
+    const columns = [...this.el.canvas.querySelectorAll('.cards')].map((c) => [...c.querySelectorAll('.card')]).filter((c) => c.length);
+    if (!columns.length) return false;
+    let col = columns.findIndex((c) => c.includes(current));
+    let row = col === -1 ? 0 : columns[col].indexOf(current);
+    if (col === -1) col = 0;
+    else if (e.key === 'ArrowUp') row = Math.max(0, row - 1);
+    else if (e.key === 'ArrowDown') row = Math.min(columns[col].length - 1, row + 1);
+    else if (e.key === 'ArrowLeft') col = Math.max(0, col - 1);
+    else col = Math.min(columns.length - 1, col + 1);
+    const target = columns[col][Math.min(row, columns[col].length - 1)];
+    target.focus();
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    return true;
+  }
+
   flashCard(id) {
     this.flash.add(id);
     setTimeout(() => this.flash.delete(id), 1600);
@@ -328,12 +433,140 @@ export class BoardView {
     const canvas = h('div', { class: 'canvas' });
     const drawer = h('aside', { class: 'drawer', 'aria-label': 'Activity' });
     const conn = h('div', { class: 'conn', hidden: this.connected }, 'Reconnecting…');
-    this.el = { header, canvas, drawer, conn };
+    const banner = h('div', { class: 'banner', hidden: true });
+    const filterBar = h('div', { class: 'filter-bar', role: 'search' });
+    this.el = { header, canvas, drawer, conn, banner, filterBar };
     this.bindCanvasDnD(canvas);
-    this.root.replaceChildren(header, h('div', { class: 'board-wrap' }, canvas, drawer, conn));
+    this.root.replaceChildren(header, banner, filterBar, h('div', { class: 'board-wrap' }, canvas, drawer, conn));
     this.renderHeader();
+    this.renderBanner();
+    this.renderFilters();
     this.renderCanvas();
     this.renderDrawer();
+  }
+
+  renderBanner() {
+    const el = this.el?.banner;
+    if (!el) return;
+    el.hidden = !this.board.archived;
+    if (!this.board.archived) return el.replaceChildren();
+    el.replaceChildren(
+      icon('archive'),
+      h('span', null, 'This board is archived. It is hidden from your board list.'),
+      this.board.isOwner ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => this.setBoardArchived(false) }, icon('restore'), 'Restore Board') : null,
+    );
+  }
+
+  async setBoardArchived(archived) {
+    try {
+      const { board } = await api.updateBoard(this.id, { archived });
+      this.board = { ...this.board, ...board, isOwner: this.board.isOwner };
+      this.renderBanner();
+      this.ctx.refreshBoards();
+      toast(archived ? 'Board archived. Find it under Archived Boards on the overview.' : 'Board restored.');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  /** Search box and filters. Rebuilt only when members change, so typing keeps focus. */
+  renderFilters() {
+    if (!this.el?.filterBar) return;
+    const f = this.filters;
+    const search = h('input', { class: 'input search', type: 'search', placeholder: 'Search cards', 'aria-label': 'Search Cards', value: f.q });
+    search.addEventListener('input', () => {
+      f.q = search.value;
+      this.onFiltersChanged();
+    });
+    search.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        search.value = '';
+        f.q = '';
+        this.onFiltersChanged();
+        search.blur();
+      }
+    });
+    const select = (key, label, options) => {
+      const el = h('select', { class: 'select', 'aria-label': label }, options.map(([v, t]) => h('option', { value: v }, t)));
+      el.value = f[key];
+      el.addEventListener('change', () => {
+        f[key] = el.value;
+        this.onFiltersChanged();
+      });
+      return el;
+    };
+    const assignee = select('assignee', 'Assignee', [
+      ['', 'Anyone'],
+      ['me', 'Assigned to Me'],
+      ['none', 'Unassigned'],
+      ...this.members.filter((m) => m.id !== this.me.id).map((m) => [m.id, m.name]),
+    ]);
+    const priority = select('priority', 'Priority', [['', 'Any Priority'], ...PRIORITIES.slice(1).reverse().map((p) => [p, capital(p)]), ['none', 'No Priority']]);
+    const due = select('due', 'Due Date', [
+      ['', 'Any Due Date'],
+      ['overdue', 'Overdue'],
+      ['week', 'Due This Week'],
+      ['none', 'No Due Date'],
+    ]);
+    const labels = h(
+      'div',
+      { class: 'filter-labels', role: 'group', 'aria-label': 'Labels' },
+      LABELS.map((l) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'label-dot',
+            style: { '--lc': `var(--l-${l})` },
+            'aria-pressed': String(f.labels.has(l)),
+            'aria-label': `${capital(l)} Label`,
+            title: capital(l),
+            onclick: (e) => {
+              if (f.labels.has(l)) f.labels.delete(l);
+              else f.labels.add(l);
+              e.currentTarget.setAttribute('aria-pressed', String(f.labels.has(l)));
+              this.onFiltersChanged();
+            },
+          },
+          h('i'),
+        ),
+      ),
+    );
+    const summary = h('span', { class: 'filter-summary', 'aria-live': 'polite' });
+    const clear = h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => this.clearFilters() }, 'Clear Filters');
+    const archived = h('button', { class: 'icon-btn bordered', type: 'button', title: 'Archived Cards', 'aria-label': 'Archived Cards', onclick: () => this.openArchived() }, icon('archive'));
+    this.el.search = search;
+    this.el.filterSummary = summary;
+    this.el.filterClear = clear;
+    this.el.filterBar.replaceChildren(
+      h('div', { class: 'search-wrap' }, icon('search'), search),
+      h('div', { class: 'filter-controls' }, assignee, priority, due, labels),
+      h('div', { class: 'filter-end' }, summary, clear, archived),
+    );
+    this.renderFilterSummary();
+  }
+
+  clearFilters() {
+    Object.assign(this.filters, { q: '', assignee: '', priority: '', due: '' });
+    this.filters.labels.clear();
+    this.renderFilters();
+    this.onFiltersChanged();
+  }
+
+  onFiltersChanged() {
+    this.renderFilterSummary();
+    this.scheduleRender();
+  }
+
+  renderFilterSummary() {
+    if (!this.el?.filterSummary) return;
+    const on = this.filtering;
+    const total = this.cards.size;
+    const shown = on ? [...this.cards.values()].filter((c) => this.matches(c)).length : total;
+    this.el.filterSummary.textContent = on ? `${shown} of ${total} cards` : '';
+    this.el.filterSummary.title = on ? 'Clear filters to drag cards.' : '';
+    this.el.filterClear.hidden = !on;
+    this.el.filterBar.classList.toggle('active', on);
   }
 
   renderHeader() {
@@ -344,7 +577,7 @@ export class BoardView {
       h('span', { class: 'swatch', style: { '--sw': this.ctx.colorVar(b.color) } }),
       h('h1', null, b.title),
     ];
-    const presence = h('div', { class: 'presence', title: 'People viewing this board now' });
+    const presence = h('div', { class: 'presence', title: 'People Viewing This Board Now' });
     this.el.presence = presence;
 
     const activityBtn = h(
@@ -367,7 +600,7 @@ export class BoardView {
         'div',
         { class: 'topbar-title' },
         owner
-          ? h('button', { class: 'title-btn', type: 'button', title: 'Edit board details', onclick: () => this.openSettings() }, h('span', { class: 'topbar-title' }, titleBits))
+          ? h('button', { class: 'title-btn', type: 'button', title: 'Edit Board Details', onclick: () => this.openSettings() }, h('span', { class: 'topbar-title' }, titleBits))
           : titleBits,
         b.description ? [h('span', { class: 'divider' }), h('span', { class: 'desc' }, b.description)] : null,
       ),
@@ -377,13 +610,13 @@ export class BoardView {
         presence,
         h(
           'button',
-          { class: 'btn', type: 'button', onclick: () => this.openMembers(), title: owner ? 'Share board' : 'Members' },
+          { class: 'btn', type: 'button', onclick: () => this.openMembers(), title: owner ? 'Share Board' : 'Members' },
           icon(owner ? 'userPlus' : 'users'),
           h('span', { class: 'hide-sm' }, owner ? 'Share' : 'Members'),
           h('span', { class: 'mono faint' }, String(this.members.length)),
         ),
         activityBtn,
-        owner ? h('button', { class: 'icon-btn bordered hide-sm', type: 'button', 'aria-label': 'Board settings', title: 'Board settings', onclick: () => this.openSettings() }, icon('settings')) : null,
+        owner ? h('button', { class: 'icon-btn bordered hide-sm', type: 'button', 'aria-label': 'Board Settings', title: 'Board Settings', onclick: () => this.openSettings() }, icon('settings')) : null,
       ),
     );
     this.renderPresence();
@@ -395,13 +628,14 @@ export class BoardView {
     const users = this.presence.length ? this.presence : [{ id: this.me.id, name: this.me.name }];
     const n = users.length;
     el.replaceChildren(
-      h('span', { class: 'live' }, h('span', { class: `pulse ${this.connected ? '' : 'off'}` }), h('span', { class: 'live-text' }, this.connected ? `${n} online` : 'Offline')),
+      h('span', { class: 'live' }, h('span', { class: `pulse ${this.connected ? '' : 'off'}` }), h('span', { class: 'live-text' }, this.connected ? `${n} Online` : 'Offline')),
       avatarStack(users, 4, 'sm'),
     );
   }
 
   renderCanvas() {
     const canvas = this.el.canvas;
+    this.renderFilterSummary();
     // Keep scroll and composer focus across re-renders.
     const scrollLeft = canvas.scrollLeft;
     const scrolls = new Map([...canvas.querySelectorAll('.cards')].map((c) => [c.dataset.listId, c.scrollTop]));
@@ -423,23 +657,24 @@ export class BoardView {
   }
 
   columnEl(list, index) {
-    const cards = this.cardsIn(list.id);
+    const all = this.cardsIn(list.id);
+    const cards = this.visibleIn(list.id);
     const cardsEl = h('div', { class: 'cards', dataset: { listId: list.id } }, cards.map((c) => this.cardEl(c)));
-    const menuBtn = h('button', { class: 'icon-btn', type: 'button', 'aria-label': `List actions for ${list.title}`, draggable: 'false' }, icon('more'));
+    const menuBtn = h('button', { class: 'icon-btn', type: 'button', 'aria-label': `List Actions for ${list.title}`, draggable: 'false' }, icon('more'));
     menuBtn.addEventListener('click', () =>
       popover(menuBtn, [
-        { icon: 'edit', label: 'Rename list', onSelect: () => this.renameList(list) },
-        { icon: 'plus', label: 'Add card', onSelect: () => this.openComposer(list.id) },
-        { icon: 'trash', label: 'Delete list', danger: true, onSelect: () => this.deleteList(list) },
+        { icon: 'edit', label: 'Rename List', onSelect: () => this.renameList(list) },
+        { icon: 'plus', label: 'Add Card', onSelect: () => this.openComposer(list.id) },
+        { icon: 'trash', label: 'Delete List', danger: true, onSelect: () => this.deleteList(list) },
       ]),
     );
 
     const head = h(
       'header',
-      { class: 'column-head', draggable: 'true', title: 'Drag to reorder' },
+      { class: 'column-head', draggable: 'true', title: 'Drag to Reorder' },
       h('span', { class: 'column-index' }, pad(index + 1)),
       h('h2', { class: 'column-title' }, list.title),
-      h('span', { class: 'count' }, String(cards.length)),
+      h('span', { class: 'count' }, this.filtering ? `${cards.length}/${all.length}` : String(all.length)),
       menuBtn,
     );
     head.addEventListener('dblclick', () => this.renameList(list));
@@ -482,19 +717,27 @@ export class BoardView {
     const due = dueInfo(card.dueDate);
     const assignee = card.assigneeId ? this.member(card.assigneeId) : null;
     const foot = [];
-    if (card.priority !== 'none') foot.push(h('span', { class: `chip prio-${card.priority}`, title: `${capital(card.priority)} priority` }, priorityIcon(card.priority), capital(card.priority)));
+    if (card.priority !== 'none') foot.push(h('span', { class: `chip prio-${card.priority}`, title: `${capital(card.priority)} Priority` }, priorityIcon(card.priority), capital(card.priority)));
     if (due) foot.push(h('span', { class: `chip ${due.state}`, title: `Due ${due.label}` }, icon('calendar'), due.label));
-    if (card.description) foot.push(h('span', { class: 'chip', title: 'Has a description' }, icon('text')));
+    if (card.description) foot.push(h('span', { class: 'chip', title: 'Has a Description' }, icon('text')));
+    const items = card.checklist ?? [];
+    if (items.length) {
+      const done = items.filter((i) => i.done).length;
+      foot.push(h('span', { class: `chip ${done === items.length ? 'done' : ''}`, title: `Checklist: ${done} of ${items.length} Done` }, icon('checklist'), `${done}/${items.length}`));
+    }
+    if (card.commentCount) foot.push(h('span', { class: 'chip', title: card.commentCount === 1 ? '1 Comment' : `${card.commentCount} Comments` }, icon('comment'), String(card.commentCount)));
+    if (card.attachments?.length) foot.push(h('span', { class: 'chip', title: card.attachments.length === 1 ? '1 File' : `${card.attachments.length} Files` }, icon('paperclip'), String(card.attachments.length)));
     if (assignee) foot.push(avatar(assignee, 'sm'));
 
     const el = h(
       'article',
       {
         class: `card ${this.flash.has(card.id) ? 'flash' : ''}`,
-        draggable: 'true',
+        // A filtered column hides cards, so drop positions would be wrong.
+        draggable: this.filtering ? 'false' : 'true',
         tabindex: '0',
         role: 'button',
-        'aria-label': `Open card ${card.title}`,
+        'aria-label': `Open Card ${card.title}`,
         dataset: { cardId: card.id },
       },
       card.labels.length ? h('div', { class: 'card-labels' }, card.labels.map((l) => h('span', { class: 'lbl', style: { '--lc': `var(--l-${l})` }, title: l }))) : null,
@@ -612,9 +855,9 @@ export class BoardView {
 
   composerEl(listId) {
     if (this.composer?.listId !== listId) {
-      return h('button', { class: 'btn btn-ghost add-card', type: 'button', onclick: () => this.openComposer(listId) }, icon('plus'), 'Add card');
+      return h('button', { class: 'btn btn-ghost add-card', type: 'button', onclick: () => this.openComposer(listId) }, icon('plus'), 'Add Card');
     }
-    const ta = h('textarea', { class: 'textarea', rows: 2, maxlength: 140, placeholder: 'What needs doing?', value: this.composer.value, 'aria-label': 'Card title' });
+    const ta = h('textarea', { class: 'textarea', rows: 2, maxlength: 140, placeholder: 'What needs doing?', value: this.composer.value, 'aria-label': 'Card Title' });
     const close = () => {
       this.composer = null;
       this.renderCanvas();
@@ -653,7 +896,7 @@ export class BoardView {
       h(
         'div',
         { class: 'composer-actions' },
-        h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: submit }, 'Add card'),
+        h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: submit }, 'Add Card'),
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Cancel', onclick: close }, icon('close')),
         h('span', { class: 'hint hide-sm' }, '↵ add · esc close'),
       ),
@@ -677,11 +920,11 @@ export class BoardView {
             },
           },
           icon('plus'),
-          'Add list',
+          'Add List',
         ),
       );
     }
-    const input = h('input', { class: 'input', maxlength: 60, placeholder: 'List name', value: this.listComposer.value, 'aria-label': 'List name' });
+    const input = h('input', { class: 'input', maxlength: 60, placeholder: 'List Name', value: this.listComposer.value, 'aria-label': 'List Name' });
     const close = () => {
       this.listComposer = null;
       this.renderCanvas();
@@ -696,7 +939,7 @@ export class BoardView {
       'form',
       { dataset: { composer: 'new-list' } },
       input,
-      h('div', { class: 'composer-actions' }, h('button', { class: 'btn btn-primary btn-sm', type: 'submit' }, 'Add list'), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Cancel', onclick: close }, icon('close'))),
+      h('div', { class: 'composer-actions' }, h('button', { class: 'btn btn-primary btn-sm', type: 'submit' }, 'Add List'), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Cancel', onclick: close }, icon('close'))),
     );
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -718,7 +961,7 @@ export class BoardView {
   /* ---------------- List actions ---------------- */
 
   async renameList(list) {
-    const title = await promptModal({ title: 'Rename list', label: 'List name', value: list.title, maxLength: 60 });
+    const title = await promptModal({ title: 'Rename List', label: 'List Name', value: list.title, maxLength: 60 });
     if (!title || title === list.title) return;
     try {
       const res = await api.updateList(list.id, { title });
@@ -734,7 +977,7 @@ export class BoardView {
     const ok = await confirmModal({
       title: `Delete “${list.title}”?`,
       message: n ? `This also deletes its ${n} card${n === 1 ? '' : 's'}. This cannot be undone.` : 'This cannot be undone.',
-      confirmText: 'Delete list',
+      confirmText: 'Delete List',
       danger: true,
     });
     if (!ok) return;
@@ -774,7 +1017,7 @@ export class BoardView {
       return li;
     });
     drawer.replaceChildren(
-      h('div', { class: 'drawer-head' }, h('h3', null, 'Activity'), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close activity', onclick: () => this.toggleActivity() }, icon('close'))),
+      h('div', { class: 'drawer-head' }, h('h3', null, 'Activity'), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close Activity', onclick: () => this.toggleActivity() }, icon('close'))),
       items.length ? h('ul', { class: 'feed' }, items) : h('p', { class: 'nav-empty', style: { padding: '0 16px' } }, 'No activity yet.'),
     );
   }
@@ -806,7 +1049,7 @@ export class BoardView {
 
     const listSelect = h('select', { class: 'select', 'aria-label': 'List', onchange: touch });
     const assigneeSelect = h('select', { class: 'select', 'aria-label': 'Assignee', onchange: touch });
-    const dueInput = h('input', { class: 'input', type: 'date', 'aria-label': 'Due date', onchange: touch });
+    const dueInput = h('input', { class: 'input', type: 'date', 'aria-label': 'Due Date', onchange: touch });
     const clearDue = h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => ((dueInput.value = ''), touch()) }, 'Clear');
     const desc = h('textarea', { class: 'textarea', rows: 5, maxlength: 4000, placeholder: 'Add details, links or acceptance notes…', 'aria-label': 'Description', oninput: touch });
 
@@ -835,7 +1078,7 @@ export class BoardView {
               class: 'label-toggle',
               style: { '--lc': `var(--l-${l})` },
               'aria-pressed': String(labels.has(l)),
-              'aria-label': `${l} label`,
+              'aria-label': `${capital(l)} Label`,
               title: capital(l),
               onclick: () => {
                 labels.has(l) ? labels.delete(l) : labels.add(l);
@@ -847,6 +1090,21 @@ export class BoardView {
           ),
         ),
       );
+
+    // These save on their own. The board learns of each change through the socket echo too.
+    const onCard = (c) => {
+      view.markMine(id);
+      view.upsertCard(c);
+      view.scheduleRender();
+      updateExtras(c);
+    };
+    const checklist = checklistSection({ cardId: id, onCard });
+    const files = attachmentsSection({ cardId: id, enabled: view.uploads, onCard });
+    const comments = commentsSection({ cardId: id, me: view.me, members: () => view.members, isOwner: () => view.board.isOwner, onCard });
+    function updateExtras(c) {
+      checklist.update(c);
+      files.update(c);
+    }
 
     const meta = h('p', { class: 'meta-line' });
     const error = h('p', { class: 'form-error', role: 'alert' });
@@ -864,7 +1122,7 @@ export class BoardView {
     function renderAssignees() {
       const c = view.cards.get(id);
       const selected = dirty ? assigneeSelect.value : c?.assigneeId ?? '';
-      assigneeSelect.replaceChildren(h('option', { value: '' }, 'Unassigned'), ...view.members.map((m) => h('option', { value: m.id }, m.id === view.me.id ? `${m.name} (you)` : m.name)));
+      assigneeSelect.replaceChildren(h('option', { value: '' }, 'Unassigned'), ...view.members.map((m) => h('option', { value: m.id }, m.id === view.me.id ? `${m.name} (You)` : m.name)));
       assigneeSelect.value = view.member(selected) ? selected : '';
     }
     function fill() {
@@ -880,6 +1138,7 @@ export class BoardView {
       renderAssignees();
       paintPriority();
       paintLabels();
+      updateExtras(c);
       const creator = view.member(c.createdById)?.name ?? 'a former member';
       meta.textContent = `Created by ${creator} · ${timeAgo(c.createdAt)} · updated ${timeAgo(c.updatedAt)}`;
       requestAnimationFrame(autosize);
@@ -896,22 +1155,26 @@ export class BoardView {
         h('dd', null, prioSeg),
         h('dt', null, 'Assignee'),
         h('dd', null, assigneeSelect),
-        h('dt', null, 'Due date'),
+        h('dt', null, 'Due Date'),
         h('dd', null, dueInput, clearDue),
         h('dt', null, 'Labels'),
         h('dd', null, labelGroup),
       ),
       h('label', { class: 'field' }, h('span', null, 'Description'), desc),
       error,
+      checklist.el,
+      files.el,
+      comments.el,
       meta,
     ];
 
-    const deleteBtn = h('button', { class: 'btn btn-danger left', type: 'button' }, icon('trash'), 'Delete');
+    const deleteBtn = h('button', { class: 'btn btn-danger left', type: 'button', title: 'Delete Card' }, icon('trash'), h('span', { class: 'hide-sm' }, 'Delete'));
+    const archiveBtn = h('button', { class: 'btn btn-ghost', type: 'button', title: 'Archive Card' }, icon('archive'), h('span', { class: 'hide-sm' }, 'Archive'));
     const { dialog, close } = openModal({
       className: 'card-modal',
       head: h('div', { class: 'modal-head' }, crumb, closeBtn),
       body,
-      footer: [deleteBtn, h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => close() }, 'Cancel'), saveBtn],
+      footer: [deleteBtn, archiveBtn, h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => close() }, 'Cancel'), saveBtn],
       onClose: () => {
         if (view.modal?.id === id) view.modal = null;
       },
@@ -961,8 +1224,20 @@ export class BoardView {
         save();
       }
     });
+    archiveBtn.addEventListener('click', async () => {
+      try {
+        view.markMine(id);
+        await api.updateCard(id, { archived: true });
+        view.cards.delete(id);
+        view.scheduleRender();
+        close();
+        toast('Card archived. Restore it from Archived on the board.');
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
     deleteBtn.addEventListener('click', async () => {
-      const ok = await confirmModal({ title: 'Delete this card?', message: 'This cannot be undone.', confirmText: 'Delete card', danger: true });
+      const ok = await confirmModal({ title: 'Delete This Card?', message: 'This cannot be undone.', confirmText: 'Delete Card', danger: true });
       if (!ok) return;
       try {
         view.markMine(id);
@@ -979,11 +1254,94 @@ export class BoardView {
     this.modal = {
       id,
       close,
-      refill: () => (dirty ? renderLists() : fill()),
+      refill: () => {
+        if (!dirty) return fill();
+        renderLists();
+        const c = view.cards.get(id);
+        if (c) updateExtras(c);
+      },
       renderLists,
-      renderAssignees,
+      renderAssignees: () => {
+        renderAssignees();
+        comments.render();
+      },
+      onComment: (event, p) => comments.onEvent(event, p),
     };
     titleEl.focus();
+  }
+
+  /* ---------------- Archived cards ---------------- */
+
+  async openArchived() {
+    const view = this;
+    const list = h('ul', { class: 'archived-list' }, h('li', { class: 'faint' }, 'Loading…'));
+    const modal = openModal({
+      title: 'Archived Cards',
+      body: [h('p', null, 'Archived cards are hidden from the board. Restore one to put it back at the end of its list.'), list],
+      footer: [h('button', { class: 'btn', type: 'button', onclick: () => modal.close() }, 'Done')],
+    });
+    let cards = [];
+    function render() {
+      if (!cards.length) return list.replaceChildren(h('li', { class: 'faint' }, 'No archived cards.'));
+      list.replaceChildren(
+        ...cards.map((c) =>
+          h(
+            'li',
+            null,
+            h('div', { class: 'who' }, h('b', null, c.title), h('span', null, `${view.lists.find((l) => l.id === c.listId)?.title ?? 'List'} · archived ${timeAgo(c.archivedAt)}`)),
+            h(
+              'button',
+              {
+                class: 'btn btn-sm',
+                type: 'button',
+                onclick: async () => {
+                  try {
+                    view.markMine(c.id);
+                    view.upsertCard((await api.updateCard(c.id, { archived: false })).card);
+                    view.scheduleRender();
+                    cards = cards.filter((x) => x.id !== c.id);
+                    render();
+                    toast(`Restored “${c.title}”.`);
+                  } catch (err) {
+                    toast(err.message, 'error');
+                  }
+                },
+              },
+              icon('restore'),
+              'Restore',
+            ),
+            h(
+              'button',
+              {
+                class: 'icon-btn',
+                type: 'button',
+                'aria-label': `Delete ${c.title}`,
+                title: 'Delete Forever',
+                onclick: async () => {
+                  const ok = await confirmModal({ title: 'Delete This Card?', message: 'This cannot be undone.', confirmText: 'Delete Card', danger: true });
+                  if (!ok) return;
+                  try {
+                    view.markMine(c.id);
+                    await api.deleteCard(c.id);
+                    cards = cards.filter((x) => x.id !== c.id);
+                    render();
+                  } catch (err) {
+                    toast(err.message, 'error');
+                  }
+                },
+              },
+              icon('trash'),
+            ),
+          ),
+        ),
+      );
+    }
+    try {
+      cards = (await api.archivedCards(this.id)).cards;
+      render();
+    } catch (err) {
+      list.replaceChildren(h('li', { class: 'form-error' }, err.message));
+    }
   }
 
   /* ---------------- Members ---------------- */
@@ -1002,7 +1360,7 @@ export class BoardView {
             'li',
             null,
             avatar(m, 'lg'),
-            h('div', { class: 'who' }, h('b', null, m.id === view.me.id ? `${m.name} (you)` : m.name), h('span', null, m.email)),
+            h('div', { class: 'who' }, h('b', null, m.id === view.me.id ? `${m.name} (You)` : m.name), h('span', null, m.email)),
             isOwner ? h('span', { class: 'badge accent' }, 'Owner') : null,
             owner && !isOwner
               ? h(
@@ -1011,7 +1369,7 @@ export class BoardView {
                     class: 'icon-btn',
                     type: 'button',
                     'aria-label': `Remove ${m.name}`,
-                    title: 'Remove from board',
+                    title: 'Remove from Board',
                     onclick: async () => {
                       const ok = await confirmModal({ title: `Remove ${m.name}?`, message: 'They will lose access to this board right away.', confirmText: 'Remove', danger: true });
                       if (!ok) return;
@@ -1035,7 +1393,7 @@ export class BoardView {
 
     const body = [];
     if (owner) {
-      const email = h('input', { class: 'input', type: 'email', required: true, placeholder: 'teammate@company.com', 'aria-label': 'Email to invite', autocomplete: 'off' });
+      const email = h('input', { class: 'input', type: 'email', required: true, placeholder: 'teammate@company.com', 'aria-label': 'Email to Invite', autocomplete: 'off' });
       const btn = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Invite');
       const form = h('form', { class: 'invite' }, email, btn);
       form.addEventListener('submit', async (e) => {
@@ -1071,7 +1429,7 @@ export class BoardView {
               class: 'btn btn-danger left',
               type: 'button',
               onclick: async () => {
-                const ok = await confirmModal({ title: 'Leave this board?', message: 'You will need a new invite to get back in.', confirmText: 'Leave board', danger: true });
+                const ok = await confirmModal({ title: 'Leave This Board?', message: 'You will need a new invite to get back in.', confirmText: 'Leave Board', danger: true });
                 if (!ok) return;
                 try {
                   view.leavingSelf = true;
@@ -1086,13 +1444,13 @@ export class BoardView {
               },
             },
             icon('logout'),
-            'Leave board',
+            'Leave Board',
           ),
           h('button', { class: 'btn', type: 'button', onclick: () => modal.close() }, 'Done'),
         ];
 
     const modal = openModal({
-      title: owner ? 'Share board' : 'Members',
+      title: owner ? 'Share Board' : 'Members',
       body,
       footer,
       onClose: () => (view.membersModal = null),
@@ -1110,7 +1468,20 @@ export class BoardView {
     const extra = h(
       'div',
       { class: 'danger-zone' },
-      h('p', null, 'Delete this board, its lists and its cards for everyone.'),
+      h('p', null, this.board.archived ? 'Restore this board, or delete it with its lists and cards for everyone.' : 'Archive this board to hide it, or delete it with its lists and cards for everyone.'),
+      h(
+        'button',
+        {
+          class: 'btn',
+          type: 'button',
+          onclick: async () => {
+            modal?.close();
+            await this.setBoardArchived(!this.board.archived);
+          },
+        },
+        icon(this.board.archived ? 'restore' : 'archive'),
+        this.board.archived ? 'Restore' : 'Archive',
+      ),
       h(
         'button',
         {
@@ -1120,7 +1491,7 @@ export class BoardView {
             const ok = await confirmModal({
               title: `Delete “${this.board.title}”?`,
               message: 'All lists, cards and activity will be removed for every member. This cannot be undone.',
-              confirmText: 'Delete board',
+              confirmText: 'Delete Board',
               danger: true,
             });
             if (!ok) return;
@@ -1141,9 +1512,9 @@ export class BoardView {
       ),
     );
     modal = this.ctx.boardFormModal({
-      title: 'Board settings',
+      title: 'Board Settings',
       board: this.board,
-      submitText: 'Save changes',
+      submitText: 'Save Changes',
       extra,
       onSubmit: async (body) => {
         const { board } = await api.updateBoard(this.id, body);

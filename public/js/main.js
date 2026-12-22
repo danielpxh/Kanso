@@ -2,6 +2,9 @@ import { api } from './api.js';
 import { avatar, avatarStack, brandMark, h, icon, logo, openModal, themeButton, timeAgo, toast } from './dom.js';
 import { BoardView } from './board.js';
 import { openAccountModal } from './account.js';
+import { TasksView } from './tasks.js';
+import { bellButton, loadUnread, onNotification, resetNotifications } from './notifications.js';
+import { installShortcuts, openShortcutsHelp } from './shortcuts.js';
 import { PASSWORD_HINT, passwordField, passwordProblem } from './password.js';
 
 export const BOARD_COLORS = ['emerald', 'sky', 'violet', 'rose', 'amber', 'slate', 'lime', 'orange'];
@@ -38,13 +41,15 @@ function takeAuthError() {
 
 let pendingAuthError = takeAuthError();
 let providersPromise = null;
-const loadProviders = () => (providersPromise ??= api.providers().then((r) => r.providers ?? [], () => []));
+// Public server settings: sign-in providers and whether file uploads are on.
+const loadServerInfo = () => (providersPromise ??= api.providers().catch(() => ({ providers: [], uploads: false })));
+const loadProviders = () => loadServerInfo().then((r) => r.providers ?? []);
 
 function renderAuth(mode = 'login') {
   teardown();
   const isLogin = mode === 'login';
   const error = h('p', { class: 'form-error', role: 'alert' });
-  const submit = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, isLogin ? 'Sign in' : 'Create account');
+  const submit = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, isLogin ? 'Sign In' : 'Create Account');
   const password = passwordField(
     isLogin
       ? { id: 'password-login', autocomplete: 'current-password', placeholder: 'Your password' }
@@ -93,7 +98,7 @@ function renderAuth(mode = 'login') {
       ...list.map((p) =>
         h('a', { class: 'btn btn-block btn-oauth', href: `/api/auth/${encodeURIComponent(p.id)}/start` }, logo(p.id), `Continue with ${p.label}`),
       ),
-      h('div', { class: 'or', role: 'separator' }, h('span', null, isLogin ? 'or sign in with email' : 'or sign up with email')),
+      h('div', { class: 'or', role: 'separator' }, h('span', null, isLogin ? 'Or Sign In with Email' : 'Or Sign Up with Email')),
     );
     providers.hidden = false;
   });
@@ -101,7 +106,7 @@ function renderAuth(mode = 'login') {
   const preview = h(
     'div',
     { class: 'auth-preview', 'aria-hidden': 'true' },
-    ['Backlog', 'In progress', 'Done'].map((t, i) =>
+    ['Backlog', 'In Progress', 'Done'].map((t, i) =>
       h('div', { class: 'pcol' }, h('div', { class: 'phead' }, `0${i + 1} ${t}`), Array.from({ length: 3 - i }, (_, k) => h('div', { class: `pcard ${i === 1 && k === 0 ? 'live' : ''}` }))),
     ),
   );
@@ -115,7 +120,7 @@ function renderAuth(mode = 'login') {
         { class: 'auth-art' },
         h('div', { class: 'brand' }, brandMark(), 'Kanso'),
         h('div', null, h('h1', null, 'Plan together. See it move live.'), h('p', null, 'Boards, lists and cards that sync in real time for everyone on your team. Calm by design.'), preview),
-        h('div', { class: 'auth-foot' }, h('span', null, '● Real-time sync'), h('span', null, '● Shared boards'), h('span', null, '● Dark by default')),
+        h('div', { class: 'auth-foot' }, h('span', null, '● Real-Time Sync'), h('span', null, '● Shared Boards'), h('span', null, '● Dark by Default')),
       ),
       h(
         'section',
@@ -125,7 +130,7 @@ function renderAuth(mode = 'login') {
           'div',
           { class: 'auth-card' },
           h('div', { class: 'brand' }, brandMark(), 'Kanso'),
-          h('h2', null, isLogin ? 'Welcome back' : 'Create your account'),
+          h('h2', null, isLogin ? 'Welcome Back' : 'Create Your Account'),
           h('p', { class: 'sub' }, isLogin ? 'Sign in to your boards.' : 'Start a board and invite your team.'),
           providers,
           form,
@@ -133,7 +138,7 @@ function renderAuth(mode = 'login') {
             'p',
             { class: 'auth-switch' },
             isLogin ? 'New to Kanso? ' : 'Already have an account? ',
-            h('button', { class: 'link', type: 'button', onclick: () => renderAuth(isLogin ? 'register' : 'login') }, isLogin ? 'Create an account' : 'Sign in'),
+            h('button', { class: 'link', type: 'button', onclick: () => renderAuth(isLogin ? 'register' : 'login') }, isLogin ? 'Create an Account' : 'Sign In'),
           ),
         ),
       ),
@@ -151,6 +156,8 @@ function field(label, input) {
 async function startApp() {
   connectSocket();
   renderShell();
+  loadUnread();
+  state.uploads = Boolean((await loadServerInfo()).uploads);
   await refreshBoards();
   route();
 }
@@ -166,16 +173,23 @@ function renderShell() {
       h(
         'div',
         { class: 'sidebar-top' },
-        h('div', { class: 'brand' }, brandMark(), 'Kanso'),
-        h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newBoardModal() }, icon('plus'), 'New board'),
+        h('div', { class: 'brand-row' }, h('div', { class: 'brand' }, brandMark(), 'Kanso'), bellButton()),
+        h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newBoardModal() }, icon('plus'), 'New Board'),
       ),
       nav,
+      h(
+        'button',
+        { class: 'shortcuts-link', type: 'button', onclick: openShortcutsHelp },
+        icon('keyboard'),
+        'Keyboard Shortcuts',
+        h('kbd', null, '?'),
+      ),
       h(
         'div',
         { class: 'sidebar-foot' },
         meButton(),
         themeButton(),
-        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Sign out', title: 'Sign out', onclick: signOut }, icon('logout')),
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Sign Out', title: 'Sign Out', onclick: signOut }, icon('logout')),
       ),
     ),
     h('div', { class: 'scrim', onclick: () => setNav(false) }),
@@ -190,24 +204,25 @@ export function setNav(open) {
 }
 
 export function menuButton() {
-  return h('button', { class: 'icon-btn menu-btn', type: 'button', 'aria-label': 'Open menu', onclick: () => setNav(true) }, icon('menu'));
+  return h('button', { class: 'icon-btn menu-btn', type: 'button', 'aria-label': 'Open Menu', onclick: () => setNav(true) }, icon('menu'));
 }
 
 function renderNav() {
   if (!state.shell) return;
-  const current = currentBoardId();
-  const items = state.boards.map((b) =>
+  const { boardId: current, tasks } = parseHash();
+  const items = activeBoards().map((b) =>
     h(
       'a',
       { class: `nav-item ${b.id === current ? 'active' : ''}`, href: `#/b/${b.id}`, onclick: () => setNav(false) },
       h('span', { class: 'swatch', style: { '--sw': colorVar(b.color) } }),
       h('span', { class: 'label' }, b.title),
-      b.memberCount > 1 ? h('span', { class: 'shared', title: 'Shared board' }, icon('users')) : null,
+      b.memberCount > 1 ? h('span', { class: 'shared', title: 'Shared Board' }, icon('users')) : null,
     ),
   );
   state.shell.nav.replaceChildren(
-    h('a', { class: `nav-item ${!current ? 'active' : ''}`, href: '#/', onclick: () => setNav(false) }, icon('grid'), h('span', { class: 'label' }, 'Overview')),
-    h('div', { class: 'nav-label' }, h('span', null, 'Boards'), h('span', null, String(state.boards.length))),
+    h('a', { class: `nav-item ${!current && !tasks ? 'active' : ''}`, href: '#/', onclick: () => setNav(false) }, icon('grid'), h('span', { class: 'label' }, 'Overview')),
+    h('a', { class: `nav-item ${tasks ? 'active' : ''}`, href: '#/tasks', onclick: () => setNav(false) }, icon('tasks'), h('span', { class: 'label' }, 'My Tasks')),
+    h('div', { class: 'nav-label' }, h('span', null, 'Boards'), h('span', null, String(items.length))),
     ...(items.length ? items : [h('p', { class: 'nav-empty' }, 'No boards yet.')]),
   );
 }
@@ -239,18 +254,32 @@ export function refreshBoards() {
 
 /* ---------------- Routing ---------------- */
 
-function currentBoardId() {
-  const m = location.hash.match(/^#\/b\/([a-f0-9]{24})$/i);
-  return m ? m[1] : null;
+const activeBoards = () => state.boards.filter((b) => !b.archived);
+
+/** #/ (overview), #/tasks, #/b/<board> or #/b/<board>/c/<card>. */
+function parseHash() {
+  if (/^#\/tasks\/?$/.test(location.hash)) return { tasks: true };
+  const m = location.hash.match(/^#\/b\/([a-f0-9]{24})(?:\/c\/([a-f0-9]{24}))?$/i);
+  return { boardId: m?.[1] ?? null, cardId: m?.[2] ?? null };
 }
 
 function route() {
   if (!state.me) return;
-  const boardId = currentBoardId();
+  const { boardId, cardId, tasks } = parseHash();
+  // Same board already open: just open the card.
+  if (boardId && state.view?.kind === 'board' && state.view.id === boardId) {
+    if (cardId) state.view.focusCard(cardId);
+    renderNav();
+    return;
+  }
   state.view?.destroy?.();
   state.view = null;
-  if (boardId) {
+  if (tasks) {
+    state.view = new TasksView(state.shell.view, { menuButton, colorVar });
+  } else if (boardId) {
     state.view = new BoardView(state.shell.view, boardId, {
+      initialCardId: cardId,
+      uploads: state.uploads,
       me: state.me,
       socket: state.socket,
       refreshBoards,
@@ -269,28 +298,30 @@ function route() {
 }
 
 window.addEventListener('hashchange', route);
+installShortcuts(() => state.view);
 
 /* ---------------- Overview ---------------- */
 
 function renderHome() {
-  const boards = state.boards;
+  const boards = activeBoards();
+  const archived = state.boards.filter((b) => b.archived);
   const totals = boards.reduce((acc, b) => ({ cards: acc.cards + (b.cardCount ?? 0), shared: acc.shared + (b.memberCount > 1 ? 1 : 0) }), { cards: 0, shared: 0 });
   const first = state.me.name.split(' ')[0];
 
-  const tiles = boards.map((b) =>
+  const tile = (b) =>
     h(
       'a',
-      { class: 'tile', href: `#/b/${b.id}`, style: { '--sw': colorVar(b.color) } },
+      { class: `tile ${b.archived ? 'archived' : ''}`, href: `#/b/${b.id}`, style: { '--sw': colorVar(b.color) } },
       h('div', { class: 'tile-head' }, h('span', { class: 'swatch', style: { '--sw': colorVar(b.color) } }), h('h3', null, b.title), b.isOwner ? null : h('span', { class: 'badge' }, 'Shared')),
-      b.description ? h('p', null, b.description) : h('p', { class: 'faint' }, 'No description'),
+      b.description ? h('p', null, b.description) : h('p', { class: 'faint' }, 'No Description'),
       h(
         'div',
         { class: 'tile-foot' },
         h('span', { class: 'tile-meta' }, `${b.listCount} lists · ${b.cardCount} cards · ${timeAgo(b.updatedAt)}`),
         avatarStack(b.members ?? [], 3),
       ),
-    ),
-  );
+    );
+  const tiles = boards.map(tile);
 
   state.shell.view.replaceChildren(
     h('header', { class: 'topbar' }, menuButton(), h('div', { class: 'topbar-title' }, h('h1', null, 'Overview'))),
@@ -300,25 +331,34 @@ function renderHome() {
       h(
         'div',
         { class: 'page-head' },
-        h('div', null, h('h2', null, `Good to see you, ${first}`), h('p', null, 'Pick up where your team left off.')),
-        h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newBoardModal() }, icon('plus'), 'New board'),
+        h('div', null, h('h2', null, `Good to See You, ${first}`), h('p', null, 'Pick up where your team left off.')),
+        h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newBoardModal() }, icon('plus'), 'New Board'),
       ),
       h(
         'div',
         { class: 'stats' },
         stat(boards.length, 'Boards'),
-        stat(totals.cards, 'Cards across boards'),
-        stat(totals.shared, 'Shared with others'),
+        stat(totals.cards, 'Cards Across Boards'),
+        stat(totals.shared, 'Shared with Others'),
       ),
       boards.length
-        ? h('div', { class: 'grid' }, tiles, h('button', { class: 'tile new', type: 'button', onclick: () => newBoardModal() }, icon('plus'), 'New board'))
+        ? h('div', { class: 'grid' }, tiles, h('button', { class: 'tile new', type: 'button', onclick: () => newBoardModal() }, icon('plus'), 'New Board'))
         : h(
             'div',
             { class: 'empty' },
-            h('h3', null, 'No boards yet'),
-            h('p', null, 'Create your first board. It starts with four lists you can rename.'),
-            h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newBoardModal() }, icon('plus'), 'Create a board'),
+            h('h3', null, 'No Boards Yet'),
+            h('p', null, 'Create your first board. Pick a template to start with the right lists.'),
+            h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newBoardModal() }, icon('plus'), 'Create a Board'),
           ),
+      archived.length
+        ? h(
+            'details',
+            { class: 'archived-boards' },
+            h('summary', null, icon('archive'), `Archived Boards (${archived.length})`),
+            h('p', { class: 'faint' }, 'Open a board to restore it. Only the owner can restore.'),
+            h('div', { class: 'grid' }, archived.map(tile)),
+          )
+        : null,
     ),
   );
 }
@@ -375,13 +415,40 @@ export function boardFormModal({ title, board, submitText, onSubmit, extra }) {
   return modal;
 }
 
+let templatesPromise = null;
+const loadTemplates = () => (templatesPromise ??= api.templates().then((r) => r.templates, () => []));
+
 function newBoardModal() {
   setNav(false);
+  let template = 'kanban';
+  const grid = h('div', { class: 'templates', role: 'radiogroup', 'aria-label': 'Template' });
+  const paint = (list) =>
+    grid.replaceChildren(
+      ...list.map((t) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'template',
+            role: 'radio',
+            'aria-checked': String(t.id === template),
+            onclick: () => {
+              template = t.id;
+              paint(list);
+            },
+          },
+          h('b', null, t.name),
+          h('span', null, t.lists.length ? t.lists.join(' · ') : t.description),
+        ),
+      ),
+    );
+  loadTemplates().then(paint);
   boardFormModal({
-    title: 'New board',
-    submitText: 'Create board',
+    title: 'New Board',
+    submitText: 'Create Board',
+    extra: h('div', { class: 'field' }, h('span', null, 'Template'), grid),
     onSubmit: async (body) => {
-      const { board } = await api.createBoard(body);
+      const { board } = await api.createBoard({ ...body, template });
       await refreshBoards();
       location.hash = `#/b/${board.id}`;
     },
@@ -393,7 +460,7 @@ function newBoardModal() {
 function meButton() {
   return h(
     'button',
-    { class: 'me', type: 'button', title: 'Account settings', 'aria-label': `Account settings for ${state.me.name}`, onclick: openAccount },
+    { class: 'me', type: 'button', title: 'Account Settings', 'aria-label': `Account settings for ${state.me.name}`, onclick: openAccount },
     avatar(state.me, 'lg'),
     h('span', { class: 'me-text' }, h('span', { class: 'me-name' }, state.me.name), h('span', { class: 'me-email' }, state.me.email)),
   );
@@ -434,6 +501,8 @@ function connectSocket() {
   });
   socket.on('boards:changed', () => refreshBoards());
   socket.on('me:updated', (p) => p?.user && applyMe(p.user));
+  socket.on('notification:new', (p) => onNotification('notification:new', p));
+  socket.on('notification:read', (p) => onNotification('notification:read', p));
   socket.onAny((event, payload) => state.view?.handle?.(event, payload));
 }
 
@@ -443,6 +512,7 @@ function teardown() {
   state.socket?.disconnect();
   state.socket = null;
   state.shell = null;
+  resetNotifications();
   document.querySelectorAll('dialog.modal').forEach((d) => d.close());
 }
 

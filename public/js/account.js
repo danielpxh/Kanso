@@ -12,7 +12,7 @@ export function openAccountModal(ctx) {
   let me = { connected: [], ...ctx.me };
   const body = h('div', { class: 'account' });
   const modal = openModal({
-    title: 'Account settings',
+    title: 'Account Settings',
     body,
     footer: [h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => modal.close() }, 'Close')],
   });
@@ -25,7 +25,7 @@ export function openAccountModal(ctx) {
   /* ---- Profile ---- */
   const nameInput = h('input', { id: 'acct-name', class: 'input', name: 'name', required: true, maxlength: 60, autocomplete: 'name', value: me.name });
   const nameError = h('p', { class: 'form-error', role: 'alert' });
-  const saveName = h('button', { class: 'btn btn-primary', type: 'submit', disabled: true }, 'Save name');
+  const saveName = h('button', { class: 'btn btn-primary', type: 'submit', disabled: true }, 'Save Name');
   nameInput.addEventListener('input', () => {
     const v = nameInput.value.trim();
     saveName.disabled = !v || v === me.name;
@@ -34,7 +34,7 @@ export function openAccountModal(ctx) {
     'form',
     { class: 'account-section', 'aria-labelledby': 'acct-profile' },
     h('h4', { id: 'acct-profile' }, 'Profile'),
-    h('div', { class: 'field' }, h('label', { for: 'acct-name' }, 'Display name'), nameInput, h('p', { class: 'hint' }, 'Shown to everyone on your boards.')),
+    h('div', { class: 'field' }, h('label', { for: 'acct-name' }, 'Display Name'), nameInput, h('p', { class: 'hint' }, 'Shown to everyone on your boards.')),
     h('div', { class: 'field' }, h('span', null, 'Email'), h('div', { class: 'readonly' }, me.email), h('p', { class: 'hint' }, 'You cannot change your email yet.')),
     nameError,
     h('div', { class: 'account-actions' }, saveName),
@@ -58,10 +58,10 @@ export function openAccountModal(ctx) {
   const passwordSection = h('section', { class: 'account-section', 'aria-labelledby': 'acct-password' });
   function renderPassword() {
     const has = me.hasPassword;
-    const current = has ? passwordField({ id: 'acct-current', name: 'currentPassword', label: 'Current password', autocomplete: 'current-password' }) : null;
-    const next = passwordField({ id: 'acct-new', name: 'newPassword', label: has ? 'New password' : 'Password', autocomplete: 'new-password', hint: PASSWORD_HINT });
+    const current = has ? passwordField({ id: 'acct-current', name: 'currentPassword', label: 'Current Password', autocomplete: 'current-password' }) : null;
+    const next = passwordField({ id: 'acct-new', name: 'newPassword', label: has ? 'New Password' : 'Password', autocomplete: 'new-password', hint: PASSWORD_HINT });
     const error = h('p', { class: 'form-error', role: 'alert' });
-    const submit = h('button', { class: 'btn btn-primary', type: 'submit' }, has ? 'Change password' : 'Add password');
+    const submit = h('button', { class: 'btn btn-primary', type: 'submit' }, has ? 'Change Password' : 'Add Password');
     // Lets password managers save the new password against the right account.
     const username = h('input', { type: 'email', name: 'username', autocomplete: 'username', value: me.email, class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true', readonly: true });
     const form = h(
@@ -108,15 +108,15 @@ export function openAccountModal(ctx) {
     const ids = [...new Set([...enabled.map((p) => p.id), ...me.connected])];
     const label = (id) => enabled.find((p) => p.id === id)?.label ?? PROVIDER_LABELS[id] ?? id;
     const row = (mark, name, on, onText) =>
-      h('li', null, h('span', { class: 'method-icon' }, mark), h('span', { class: 'method-name' }, name), h('span', { class: `badge ${on ? 'on' : ''}` }, on ? onText : 'Not set up'));
+      h('li', null, h('span', { class: 'method-icon' }, mark), h('span', { class: 'method-name' }, name), h('span', { class: `badge ${on ? 'on' : ''}` }, on ? onText : 'Not Set Up'));
     const missing = ids.filter((id) => !me.connected.includes(id));
     // No hint gives an empty string, not null: replaceChildren would print "null".
     methodsSection.replaceChildren(
-      h('h4', { id: 'acct-methods' }, 'Sign-in methods'),
+      h('h4', { id: 'acct-methods' }, 'Sign-In Methods'),
       h(
         'ul',
         { class: 'methods' },
-        row(icon('lock'), 'Email and password', me.hasPassword, 'On'),
+        row(icon('lock'), 'Email and Password', me.hasPassword, 'On'),
         ids.map((id) => row(logo(id), label(id), me.connected.includes(id), 'Connected')),
       ),
       missing.length

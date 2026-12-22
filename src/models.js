@@ -34,6 +34,8 @@ const boardSchema = new Schema(
     owner: { type: Types.ObjectId, ref: 'User', required: true },
     // The owner is always in members. Membership checks only need this array.
     members: [{ type: Types.ObjectId, ref: 'User' }],
+    // Archived boards are hidden from the main lists but kept with all their data.
+    archivedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );
@@ -61,11 +63,33 @@ const cardSchema = new Schema(
     dueDate: { type: Date, default: null },
     assignee: { type: Types.ObjectId, ref: 'User', default: null },
     createdBy: { type: Types.ObjectId, ref: 'User', required: true },
+    // Archived cards leave the board but can be restored.
+    archivedAt: { type: Date, default: null },
+    checklist: [
+      {
+        text: { type: String, required: true, trim: true, maxlength: 200 },
+        done: { type: Boolean, default: false },
+      },
+    ],
+    attachments: [
+      {
+        name: { type: String, required: true, maxlength: 160 },
+        publicId: { type: String, required: true },
+        resourceType: { type: String, enum: ['image', 'video', 'raw'], required: true },
+        format: { type: String, default: '' },
+        version: { type: Number, required: true },
+        bytes: { type: Number, default: 0 },
+        uploadedBy: { type: Types.ObjectId, ref: 'User', required: true },
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
+    commentCount: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true },
 );
 cardSchema.index({ list: 1, position: 1 });
 cardSchema.index({ board: 1 });
+cardSchema.index({ assignee: 1, archivedAt: 1 });
 
 const activitySchema = new Schema(
   {
@@ -77,8 +101,40 @@ const activitySchema = new Schema(
 );
 activitySchema.index({ board: 1, createdAt: -1 });
 
+const commentSchema = new Schema(
+  {
+    board: { type: Types.ObjectId, ref: 'Board', required: true },
+    card: { type: Types.ObjectId, ref: 'Card', required: true },
+    author: { type: Types.ObjectId, ref: 'User', required: true },
+    body: { type: String, required: true, trim: true, maxlength: 2000 },
+    mentions: [{ type: Types.ObjectId, ref: 'User' }],
+  },
+  { timestamps: true },
+);
+commentSchema.index({ card: 1, createdAt: 1 });
+commentSchema.index({ board: 1 });
+
+export const NOTIFICATION_TYPES = ['assigned', 'mentioned', 'added'];
+const notificationSchema = new Schema(
+  {
+    user: { type: Types.ObjectId, ref: 'User', required: true },
+    actor: { type: Types.ObjectId, ref: 'User', required: true },
+    type: { type: String, enum: NOTIFICATION_TYPES, required: true },
+    board: { type: Types.ObjectId, ref: 'Board', required: true },
+    card: { type: Types.ObjectId, ref: 'Card', default: null },
+    // Titles at the time, so the bell still reads well if things are renamed or deleted.
+    boardTitle: { type: String, default: '' },
+    cardTitle: { type: String, default: '' },
+    read: { type: Boolean, default: false },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+notificationSchema.index({ user: 1, createdAt: -1 });
+
 export const User = model('User', userSchema);
 export const Board = model('Board', boardSchema);
 export const List = model('List', listSchema);
 export const Card = model('Card', cardSchema);
 export const Activity = model('Activity', activitySchema);
+export const Comment = model('Comment', commentSchema);
+export const Notification = model('Notification', notificationSchema);

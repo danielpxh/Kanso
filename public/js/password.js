@@ -22,11 +22,11 @@ export function passwordField({ id, name = 'password', label = 'Password', autoc
     placeholder,
     'aria-describedby': hint ? `${id}-hint` : null,
   });
-  const toggle = h('button', { class: 'pw-toggle', type: 'button', 'aria-label': 'Show password', 'aria-pressed': 'false', 'aria-controls': id }, icon('eye'));
+  const toggle = h('button', { class: 'pw-toggle', type: 'button', 'aria-label': 'Show Password', 'aria-pressed': 'false', 'aria-controls': id }, icon('eye'));
   toggle.addEventListener('click', () => {
     const show = input.type === 'password';
     input.type = show ? 'text' : 'password';
-    toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    toggle.setAttribute('aria-label', show ? 'Hide Password' : 'Show Password');
     toggle.setAttribute('aria-pressed', String(show));
     toggle.replaceChildren(icon(show ? 'eyeOff' : 'eye'));
   });

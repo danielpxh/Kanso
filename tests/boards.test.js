@@ -22,7 +22,7 @@ describe('boards', () => {
     expect(res.body.board).toMatchObject({ title: 'Q1 roadmap', description: 'Plans', color: 'violet', isOwner: true, memberCount: 1 });
 
     const full = await agent.get(`/api/boards/${res.body.board.id}`).expect(200);
-    expect(full.body.lists.map((l) => l.title)).toEqual(['Backlog', 'In progress', 'Review', 'Done']);
+    expect(full.body.lists.map((l) => l.title)).toEqual(['Backlog', 'In Progress', 'Review', 'Done']);
     expect(full.body.members).toHaveLength(1);
     expect(full.body.cards).toEqual([]);
 

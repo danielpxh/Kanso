@@ -1,6 +1,7 @@
-import { Activity, Board, Card, List } from './models.js';
+import { Activity, Board, Card, Comment, List, Notification } from './models.js';
+import { destroyFile } from './cloudinary.js';
 import { forbidden, notFound } from './http.js';
-import { toActivity } from './serialize.js';
+import { toActivity, toNotification } from './serialize.js';
 
 const GAP = 1024;
 const MIN_GAP = 1e-6;
@@ -83,4 +84,41 @@ export async function placeAt(Model, filter, index, excludeId) {
 export async function logActivity(realtime, boardId, actor, summary) {
   const activity = await Activity.create({ board: boardId, actor: actor._id, summary });
   realtime.toBoard(boardId, 'activity:new', toActivity(activity, actor));
+}
+
+/** Cards that are on the board, not archived. Use for counts and positions. */
+export const ACTIVE = { archivedAt: null };
+
+/**
+ * Sends one notification to one person and updates their bell live.
+ * Nobody is notified about their own actions.
+ */
+export async function notify(realtime, { userId, actor, type, board, card = null }) {
+  if (!userId || String(userId) === String(actor._id)) return;
+  const n = await Notification.create({
+    user: userId,
+    actor: actor._id,
+    type,
+    board: board._id,
+    card: card?._id ?? null,
+    boardTitle: board.title,
+    cardTitle: card?.title ?? '',
+  });
+  const unreadCount = await Notification.countDocuments({ user: userId, read: false });
+  realtime.toUser(String(userId), 'notification:new', { notification: toNotification(n, actor), unreadCount });
+}
+
+/**
+ * Removes what hangs off deleted cards: comments, notifications and Cloudinary files.
+ * File removal is best effort and does not block the response.
+ */
+export async function cleanUpCards(config, cardFilter) {
+  const cards = await Card.find(cardFilter).select('_id attachments').lean();
+  if (!cards.length) return;
+  const ids = cards.map((c) => c._id);
+  await Promise.all([Comment.deleteMany({ card: { $in: ids } }), Notification.deleteMany({ card: { $in: ids } })]);
+  const files = cards.flatMap((c) => c.attachments ?? []);
+  if (files.length && config?.cloudinary) {
+    Promise.allSettled(files.map((f) => destroyFile(config.cloudinary, f)));
+  }
 }

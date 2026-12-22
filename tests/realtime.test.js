@@ -128,4 +128,27 @@ describe('realtime', () => {
     await presence;
     expect((await self).user).toMatchObject({ name: 'Grace Hopper', hasPassword: true });
   });
+
+  it('pushes notifications and new comments live', async () => {
+    const owner = await signUp(t.app, 'Owner');
+    const member = await signUp(t.app, 'Member');
+    const { board, lists } = await createBoard(owner.agent);
+    await owner.agent.post(`/api/boards/${board.id}/members`).send({ email: member.email }).expect(201);
+    const card = (await owner.agent.post(`/api/lists/${lists[0].id}/cards`).send({ title: 'Ship' })).body.card;
+
+    const memberSocket = open(member.cookie);
+    const ownerSocket = open(owner.cookie);
+    await join(ownerSocket, board.id);
+    await new Promise((resolve) => (memberSocket.connected ? resolve() : memberSocket.once('connect', resolve)));
+
+    const bell = once(memberSocket, 'notification:new', (p) => p.notification.type === 'assigned');
+    await owner.agent.patch(`/api/cards/${card.id}`).send({ assigneeId: member.user.id }).expect(200);
+    const n = await bell;
+    expect(n.notification).toMatchObject({ cardTitle: 'Ship', boardId: board.id, actor: { name: 'Owner' } });
+    expect(n.unreadCount).toBe(2);
+
+    const comment = once(ownerSocket, 'comment:created');
+    await member.agent.post(`/api/cards/${card.id}/comments`).send({ body: 'On it' }).expect(201);
+    expect(await comment).toMatchObject({ cardId: card.id, body: 'On it', author: { name: 'Member' } });
+  });
 });

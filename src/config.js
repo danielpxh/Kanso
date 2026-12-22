@@ -42,6 +42,9 @@ export function loadConfig(overrides = {}) {
         trustEmail: env.OIDC_TRUST_EMAIL === 'true',
       }),
     },
+    // File attachments. Either CLOUDINARY_URL (cloudinary://key:secret@cloud)
+    // or the three separate variables. Off when not set.
+    cloudinary: cloudinaryConfig(env),
     ...overrides,
   };
   if (config.oauth.sso && !config.oauth.sso.issuer) {
@@ -66,4 +69,22 @@ export function loadConfig(overrides = {}) {
 function provider(clientId, clientSecret, settings) {
   if (!clientId || !clientSecret) return null;
   return { clientId, clientSecret, ...settings };
+}
+
+function cloudinaryConfig(env) {
+  let cloudName = env.CLOUDINARY_CLOUD_NAME;
+  let apiKey = env.CLOUDINARY_API_KEY;
+  let apiSecret = env.CLOUDINARY_API_SECRET;
+  if (env.CLOUDINARY_URL) {
+    try {
+      const url = new URL(env.CLOUDINARY_URL);
+      cloudName = url.hostname;
+      apiKey = decodeURIComponent(url.username);
+      apiSecret = decodeURIComponent(url.password);
+    } catch {
+      throw new Error('CLOUDINARY_URL must look like cloudinary://<api_key>:<api_secret>@<cloud_name>.');
+    }
+  }
+  if (!cloudName || !apiKey || !apiSecret) return null;
+  return { cloudName, apiKey, apiSecret };
 }

@@ -133,7 +133,7 @@ describe('lists', () => {
 
     await owner.agent.patch(`/api/lists/${created.body.list.id}`).send({ title: 'Someday', index: 0 }).expect(200);
     const full = await owner.agent.get(`/api/boards/${board.id}`).expect(200);
-    expect(full.body.lists.map((l) => l.title)).toEqual(['Someday', 'Backlog', 'In progress', 'Review', 'Done']);
+    expect(full.body.lists.map((l) => l.title)).toEqual(['Someday', 'Backlog', 'In Progress', 'Review', 'Done']);
 
     await add(todo.id, 'Goes with the list');
     await owner.agent.delete(`/api/lists/${todo.id}`).expect(204);

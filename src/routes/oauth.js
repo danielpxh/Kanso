@@ -29,7 +29,8 @@ export function oauthRoutes(config) {
   }
 
   router.get('/providers', (_req, res) => {
-    res.json({ providers: enabledProviders(config) });
+    // Also says whether file uploads are set up, so the client can show or hide them.
+    res.json({ providers: enabledProviders(config), uploads: Boolean(config.cloudinary) });
   });
 
   router.get('/:provider/start', async (req, res, next) => {
